@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: davao-medcare
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: APP_NAME
+        sync: false
+      - key: APP_ENV
+        sync: false
+      - key: APP_DEBUG
+        sync: false
+      - key: APP_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: LOG_CHANNEL
+        sync: false
+      - key: DB_CONNECTION
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_DATABASE
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        sync: false
+      - key: SESSION_DRIVER
+        sync: false
+      - key: CACHE_STORE
+        sync: false
+      - key: QUEUE_CONNECTION
+        sync: false
+      - key: MAIL_MAILER
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_STAFF_PASSWORD
+        sync: false

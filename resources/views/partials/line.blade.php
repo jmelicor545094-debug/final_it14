@@ -9,7 +9,7 @@
                     @endif
                 @else
                     <option value="{{ $item->id }}" data-expiry="{{ (int) $item->expiry_tracked }}" data-batch-tracked="{{ (int) ($item->batch_tracked || $item->expiry_tracked) }}" @selected(($line['item_id'] ?? null) == $item->id)>
-                        {{ $item->name }} · {{ $item->code }}@if(isset($item->ordered)) · {{ $item->ordered - $item->received }} outstanding @elseif(isset($item->available)) · {{ $item->available }} available @endif
+                        {{ $item->name }} · {{ $item->code }}@if(isset($item->ordered)) · @qty($item->ordered - $item->received) outstanding @elseif(isset($item->available)) · @qty($item->available) available @endif
                     </option>
                 @endif
             @endforeach

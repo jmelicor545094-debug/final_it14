@@ -14,6 +14,7 @@
     --bg: #E9ECF8;
     --surface: #FFFFFF;
     --button-fill: #11675F;
+    --check-accent: #0F6E56;
     --mint: #7DF9C2;
     --mint-secondary: #2FD4B0;
     --cyan: #3FD0E0;
@@ -92,10 +93,15 @@ button, input, select, textarea { font: inherit; }
 button:disabled, .button[aria-disabled=true] { opacity: .55; cursor: default; }
 .index-toggle { display: none; }
 .field, label.field { display: grid; gap: .35rem; font-size: .9rem; font-weight: 600; min-width: 0; }
-input, select, textarea { width: 100%; min-width: 0; min-height: 2.65rem; padding: .48rem .65rem; background: var(--surface); color: var(--ink); border: 1px solid var(--control-edge); border-radius: var(--radius); font-size: 1rem; font-weight: 400; }
+/* :where keeps the original input specificity so compact pagination overrides still win. */
+input:where(:not([type]), [type=text], [type=search], [type=number], [type=date], [type=email], [type=password], [type=tel], [type=url], [type=datetime-local], [type=time], [type=month], [type=week]), select, textarea { width: 100%; min-width: 0; min-height: 2.65rem; padding: .48rem .65rem; background: var(--surface); color: var(--ink); border: 1px solid var(--control-edge); border-radius: var(--radius); font-size: 1rem; font-weight: 400; }
 input[type=number] { text-align: right; }
 textarea { resize: vertical; min-height: 5rem; }
-.inline-check input { width: auto; min-height: auto; }
+/* Native selection controls stay compact; their labels provide the touch target. */
+input[type=checkbox], input[type=radio] { width:18px; height:18px; min-width:18px; min-height:18px; max-width:18px; max-height:18px; flex:0 0 18px; padding:0; margin:0; accent-color:var(--check-accent); cursor:pointer; }
+input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline:3px solid var(--check-accent); outline-offset:3px; }
+.inline-check, .low-stock-filter { display:inline-flex; align-items:center; gap:8px; min-height:36px; max-width:100%; color:var(--ink); cursor:pointer; }
+.inline-check { min-width:0; }
 .notice { border-left: 3px solid var(--green); background: var(--light); padding: .75rem 1rem; margin-bottom: 1rem; color: var(--ink); }
 .notice.error { border-color: var(--red); background: var(--danger-wash); }
 .notice ul { margin: .35rem 0 0; padding-left: 1.5rem; }
@@ -107,6 +113,7 @@ textarea { resize: vertical; min-height: 5rem; }
 @media screen {
     html[data-theme="dark"] {
         color-scheme: dark;
+        --check-accent:var(--mint);
         --bg:#0F1628; --frame:#141D30; --card:#172036; --surface:#1B2740;
         --line:#263150; --ink:#E6EBF7; --muted:#9AA7C7;
         --teal:var(--mint); --navy:#062E33; --deep-blue:#0C514C;
@@ -119,7 +126,7 @@ textarea { resize: vertical; min-height: 5rem; }
     .modes button { cursor:pointer; }
     .hero .primary { background:var(--mint); color:var(--navy); }
     .plot-table, [data-chart-view=charts] .chart-table, [data-chart-view] .board details { display:none; }
-    [data-chart-view=table] :is(.board-plot,.inventory-chart,.donut > b,.series-controls,.board .switches,.stock-ring,.board progress) { display:none; }
+    [data-chart-view=table] :is(.board-plot,.inventory-chart,.donut > b,.board .switches,.stock-ring,.board progress) { display:none; }
     [data-chart-view=table] .plot-table { display:block; }
     [data-chart-view=table] .value-layout { grid-template-columns:1fr; }
 }

@@ -27,8 +27,8 @@ class ItemExpiryPolicyTest extends TestCase
     {
         $this->get('/catalog/items/edit')->assertOk()
             ->assertSee('data-expiry-default="0"', false)
-            ->assertSee('Non-expiring / FIFO')
-            ->assertSee('Expiry-tracked / FEFO');
+            ->assertSee('Non-expiring (FIFO: oldest received first)')
+            ->assertSee('Expiry-tracked (FEFO: earliest expiry first)');
         $equipment = $this->item($this->equipment, 'EQUIPMENT');
         $this->post('/catalog/items', $equipment)->assertSessionHasNoErrors()->assertRedirect('/catalog/items');
         $this->assertDatabaseHas('items', ['code' => 'EQUIPMENT', 'expiry_tracked' => false]);

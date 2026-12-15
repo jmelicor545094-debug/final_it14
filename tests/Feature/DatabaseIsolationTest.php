@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Env;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -13,18 +12,15 @@ class DatabaseIsolationTest extends TestCase
 
     public function test_default_driver_and_actual_test_connection(): void
     {
-        $env = Env::getRepository();
-        $previous = $env->get('DB_CONNECTION');
-        try {
-            $env->clear('DB_CONNECTION');
-            $config = require config_path('database.php');
-            $this->assertSame('mysql', $config['default']);
-        } finally {
-            if ($previous !== null) {
-                $env->set('DB_CONNECTION', $previous);
-            }
-        }
-        $this->assertSame('davao_medcare_inventory_test', $this->app['db']->selectOne('SELECT DATABASE() AS db')->db);
+        // A fresh PHP process proves the fallback without mutating PHPUnit's immutable environment.
+        $process = new \Symfony\Component\Process\Process([
+            PHP_BINARY,'-r',
+            'require "vendor/autoload.php"; new Illuminate\Foundation\Application(getcwd()); $config = require "config/database.php"; echo $config["default"];',
+        ],base_path(),['DB_CONNECTION'=>false,'DB_URL'=>false]);
+        $process->mustRun();
+        $this->assertSame('mysql',trim($process->getOutput()));
+        $this->assertSame($this->app['db']->connection()->getDatabaseName(), \App\DatabaseDialect::databaseName());
+        self::assertTestDatabase($this->app['db']->connection()->getDriverName(),\App\DatabaseDialect::databaseName());
     }
 
     public function test_guard_rejects_a_non_test_database_before_refresh(): void

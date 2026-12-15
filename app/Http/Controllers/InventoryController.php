@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\ExcelExport;
 use App\Inventory;
+use App\NumberFormat;
 use App\PermissionGrant;
+use App\Pagination;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -32,6 +34,23 @@ class InventoryController extends Controller
 
     private function movementData(Request $request, string $type, bool $linked): array
     {
+        $lines = $request->input('lines', []);
+        if (is_array($lines)) {
+            foreach ($lines as $index => $line) {
+                if (! is_array($line)) continue;
+                foreach (['quantity', 'unit_cost'] as $field) {
+                    if (! array_key_exists($field, $line) || $line[$field] === null || $line[$field] === '') continue;
+                    try {
+                        $line[$field] = NumberFormat::normalizeSubmittedNumber($line[$field]);
+                    } catch (\InvalidArgumentException $e) {
+                        throw ValidationException::withMessages(["lines.$index.$field" => $e->getMessage()]);
+                    }
+                }
+                $lines[$index] = $line;
+            }
+            $request->merge(['lines' => $lines]);
+        }
+
         $rules = [
             'posted_on' => 'required|date_format:Y-m-d|before_or_equal:'.Inventory::today(),
             'notes' => 'nullable|string|max:2000', 'lines' => 'required|array|min:1|max:30',
@@ -59,6 +78,22 @@ class InventoryController extends Controller
         ]);
     }
 
+    public function legacyTransactions(Request $request)
+    {
+        $view = $request->query('view','active');
+        if (! in_array($view,['active','archived','all'],true)) $view = 'active';
+        return redirect(url()->query('/transactions/history',
+            array_replace($request->query(),['view'=>$view])),302);
+    }
+
+    public function legacyAdjustmentHistory(Request $request)
+    {
+        $view = $request->query('view','all');
+        if (! in_array($view,['active','archived','all'],true)) $view = 'active';
+        return redirect(url()->query('/transactions/adjustment-history',
+            array_replace($request->query(),['view'=>$view])),302);
+    }
+
     public function adjustmentHistory(Request $request)
     {
         return $this->index($request, adjustmentHistory: true);
@@ -66,75 +101,49 @@ class InventoryController extends Controller
 
     public function index(Request $request, bool $adjustmentHistory = false)
     {
-        $query = DB::table('inventory_transactions as t')->join('users as u', 'u.id', '=', 't.actor_id')
-            ->leftJoin('suppliers as s', 's.id', '=', 't.supplier_id')
-            ->select('t.*', 'u.name as actor', 's.name as supplier');
+        if (! in_array($request->query('view','active'),['active','archived','all'],true)) {
+            $request->query->set('view','active');
+        }
         $filters = $request->validate([
             'q' => 'nullable|string|max:120', 'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d', 'type' => 'nullable|in:in,out,adjustment,reversal',
             'item' => 'nullable|integer', 'actor' => 'nullable|integer', 'supplier' => 'nullable|integer',
             'view' => 'nullable|in:active,archived,all', 'print' => 'nullable|in:1',
+            'per_page' => 'nullable|integer|in:10,25,50,100',
         ]);
-        $canViewAdjustments = $request->user()->can(PermissionGrant::VIEW_ADJUSTMENTS);
-        if ($adjustmentHistory) {
-            $query->whereExists(Inventory::adjustmentRecords()->whereColumn('adjustment_record.id', 't.id'));
-        } elseif (! $canViewAdjustments) {
-            abort_if(($filters['type'] ?? null) === 'adjustment', 403);
-            $query->whereNotExists(Inventory::adjustmentRecords()->whereColumn('adjustment_record.id', 't.id'));
+        [$query,$view,$canViewAdjustments] = \App\ReportQueries::transactions($request, $filters, $adjustmentHistory);
+        $viewCounts = null;
+        if ($request->query('export') !== 'xlsx') {
+            [$counts] = \App\ReportQueries::transactions($request,array_replace($filters,['view'=>'all']),$adjustmentHistory);
+            $totals = $counts->reorder()->select([])->selectRaw(
+                'COUNT(*) AS total, COALESCE(SUM(CASE WHEN t.archived_at IS NULL THEN 1 ELSE 0 END),0) AS active, COALESCE(SUM(CASE WHEN t.archived_at IS NOT NULL THEN 1 ELSE 0 END),0) AS archived'
+            )->first();
+            $viewCounts = ['active'=>(int) $totals->active,'archived'=>(int) $totals->archived,'all'=>(int) $totals->total];
         }
-        $view = $filters['view'] ?? ($adjustmentHistory ? 'all' : 'active');
-        if ($view === 'active') {
-            $query->whereNull('t.archived_at');
-        } elseif ($view === 'archived') {
-            $query->whereNotNull('t.archived_at');
-        }
-        if (! empty($filters['q'])) {
-            $term = '%'.$filters['q'].'%';
-            $query->where(fn ($q) => $q->where('t.reference', 'like', $term)->orWhere('t.requester', 'like', $term));
-        }
-        foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
-            if (! empty($filters[$key])) {
-                $query->where('t.posted_on', $operator, $filters[$key]);
-            }
-        }
-        foreach (['type' => 'type', 'actor' => 'actor_id', 'supplier' => 'supplier_id'] as $key => $column) {
-            if (! empty($filters[$key])) {
-                $query->where('t.'.$column, $filters[$key]);
-            }
-        }
-        if (! empty($filters['item'])) {
-            $query->whereExists(fn ($q) => $q->from('transaction_lines as l')
-                ->whereColumn('l.inventory_transaction_id', 't.id')->where('l.item_id', $filters['item']));
-        }
-
-        $query->orderByDesc('t.posted_on')->orderByDesc('t.id');
         if ($request->query('export') === 'xlsx') {
-            $types = ['in' => 'Stock-in', 'out' => 'Stock-out', 'adjustment' => 'Adjustment', 'reversal' => 'Reversal'];
-
-            return ExcelExport::download($query, $adjustmentHistory ? 'stock-adjustments' : 'transactions',
-                $filters + ['view' => $view], ['Reference', 'Type', 'Date', 'Supplier / requester', 'Recorded by', 'Status'],
-                fn ($row) => [$row->reference, $types[$row->type], $row->posted_on, $row->supplier ?? $row->requester,
-                    $row->actor, $row->archived_at ? 'Archived' : 'Posted']);
+            return ExcelExport::download(...\App\ReportSheets::transactions($query, $filters + ['view'=>$view], $adjustmentHistory));
         }
 
         return response()->view('transactions', [
-            'rows' => $query->paginate(isset($filters['print']) ? 100 : 15)->appends($filters),
+            'rows' => $query->paginate(isset($filters['print']) ? 100 : Pagination::perPage($request, 15))->appends($filters),
             'items' => DB::table('items')->orderBy('name')->pluck('name', 'id'),
             'suppliers' => DB::table('suppliers')->orderBy('name')->pluck('name', 'id'),
             'actors' => DB::table('users')->orderBy('name')->pluck('name', 'id'), 'mode' => $view,
             'canViewAdjustments' => $canViewAdjustments,
-            'adjustmentHistory' => $adjustmentHistory,
+            'adjustmentHistory' => $adjustmentHistory, 'viewCounts'=>$viewCounts,
             'filters' => $filters,
         ])->header('Cache-Control', 'private, no-store');
     }
 
     public function receipt(Request $request, int $id)
     {
-        $transaction = DB::table('inventory_transactions as t')->join('users as u', 'u.id', '=', 't.actor_id')
+        $receiptQuery = DB::table('inventory_transactions as t')->join('users as u', 'u.id', '=', 't.actor_id')
             ->leftJoin('suppliers as s', 's.id', '=', 't.supplier_id')
-            ->select('t.*', 'u.name as actor', 's.name as supplier')->where('t.id', $id)->first();
+            ->select('t.*', 'u.name as actor', 's.name as supplier');
+        $transaction = \App\TransactionParty::withOriginal($receiptQuery)->where('t.id',$id)->first();
         abort_unless($transaction, 404);
-        if (Inventory::adjustmentRecords()->where('adjustment_record.id', $id)->exists()) {
+        $isAdjustment = Inventory::adjustmentRecords()->where('adjustment_record.id', $id)->exists();
+        if ($isAdjustment) {
             abort_unless($request->user()->can(PermissionGrant::VIEW_ADJUSTMENTS), 403);
         }
         $lines = DB::table('transaction_lines as l')->join('items as i', 'i.id', '=', 'l.item_id')
@@ -143,7 +152,7 @@ class InventoryController extends Controller
             ->select('l.*', 'i.name', 'i.code', 'i.unit', 'b.lot', 'b.expiry_date')->get();
         $reversal = DB::table('inventory_transactions')->where('reverses_id', $id)->first();
 
-        return response()->view('receipt', compact('transaction', 'lines', 'reversal'))
+        return response()->view('receipt', compact('transaction', 'lines', 'reversal', 'isAdjustment'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -180,6 +189,14 @@ class InventoryController extends Controller
 
     public function adjust(Request $request, Inventory $inventory)
     {
+        if ($request->filled('quantity')) {
+            try {
+                $request->merge(['quantity' => NumberFormat::normalizeSubmittedNumber($request->input('quantity'))]);
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
+            }
+        }
+
         if ($request->has('confirmation')) {
             $confirmation = $request->validate(['confirmation' => 'required|string|max:16000'])['confirmation'];
             try {
@@ -215,7 +232,7 @@ class InventoryController extends Controller
             'actor_id' => $request->user()->id,
             'expires_at' => now()->addMinutes(15)->timestamp,
             'expected_quantity' => (int) $review['batch']->remaining,
-            'reference' => Inventory::reference('ADJUSTMENT'),
+            'reference' => app(\App\AdjustmentReference::class)->reserve(),
         ]);
         $request->flash();
 
@@ -228,13 +245,13 @@ class InventoryController extends Controller
             ->select('o.*', 's.name as supplier');
         if ($request->filled('q')) {
             $term = '%'.$request->string('q')->limit(120, '').'%';
-            $query->where(fn ($q) => $q->where('o.reference', 'like', $term)->orWhere('s.name', 'like', $term));
+            $query->where(fn ($q) => $q->whereLike('o.reference', $term)->orWhereLike('s.name', $term));
         }
         if (in_array($request->query('status'), ['draft', 'ordered', 'partial', 'received', 'cancelled'], true)) {
             $query->where('o.status', $request->query('status'));
         }
 
-        return view('orders', ['rows' => $query->latest('o.id')->paginate(15)->withQueryString()]);
+        return view('orders', ['rows' => $query->latest('o.id')->paginate(Pagination::perPage($request, 15))->withQueryString()]);
     }
 
     public function orderForm()
@@ -247,6 +264,19 @@ class InventoryController extends Controller
 
     public function saveOrder(Request $request)
     {
+        $lines = $request->input('lines', []);
+        if (is_array($lines)) {
+            foreach ($lines as $index => $line) {
+                if (! is_array($line) || ! array_key_exists('quantity', $line)) continue;
+                try {
+                    $line['quantity'] = NumberFormat::normalizeSubmittedNumber($line['quantity']);
+                } catch (\InvalidArgumentException $e) {
+                    throw ValidationException::withMessages(["lines.$index.quantity" => $e->getMessage()]);
+                }
+                $lines[$index] = $line;
+            }
+            $request->merge(['lines' => $lines]);
+        }
         $data = $request->validate([
             'supplier_id' => ['required', 'integer', Rule::exists('suppliers', 'id')->where('active', true)],
             'notes' => 'nullable|string|max:2000', 'lines' => 'required|array|min:1|max:30',

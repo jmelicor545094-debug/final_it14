@@ -59,6 +59,7 @@ class StockAdjustmentTest extends TestCase
         $this->assertDatabaseHas('stock_batches', ['id' => $this->batch, 'remaining' => 9]);
         $transactions = DB::table('inventory_transactions')->where('type', 'adjustment')->orderBy('id')->get();
         $this->assertCount(2, $transactions);
+        $this->assertSame(['ADJ-000001','ADJ-000002'],$transactions->pluck('reference')->all());
         $this->assertDatabaseHas('transaction_lines', ['inventory_transaction_id' => $transactions[0]->id, 'stock_batch_id' => $this->batch, 'quantity' => 3]);
         $this->assertDatabaseHas('transaction_lines', ['inventory_transaction_id' => $transactions[1]->id, 'stock_batch_id' => $this->batch, 'quantity' => -2]);
         $receipt = DB::table('inventory_transactions')->where('type', 'in')->sole();

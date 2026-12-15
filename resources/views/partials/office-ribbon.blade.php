@@ -1,33 +1,8 @@
 @php
-    $tabs = [
-        'Dashboard' => ['Workspace' => ['/' => ['Dashboard','grid'], '/account' => ['Account settings','user']]],
-        'Inventory' => ['Catalog' => ['/catalog/items' => ['Inventory','box'], '/catalog/categories' => ['Categories','grid'], '/catalog/suppliers' => ['Suppliers','user']]],
-        'Operations' => [
-            'Movement' => ['/stock/in' => ['Stock-in','in'], '/stock/out' => ['Stock-out','out']],
-            'Records' => ['/transactions' => ['Transactions','list']],
-        ],
-        'Reports' => ['Worksheets' => ['/reports/stock' => ['Stock summary','grid'], '/reports/suppliers' => ['Supplier directory','user'], '/reports/deliveries' => ['Delivery history','list']], 'Alerts' => ['/reports/stock?status=low' => ['Low stock','box'], '/reports/expiry' => ['Expiry watch','clock']]],
-        'Monitoring' => ['Review' => ['/reports/expiry' => ['Expiry watch','clock'], '/reports/activity' => ['Activity log','list'], '/permissions' => ['Permission requests','key']]],
-    ];
-    if ($officeUser->can(\App\PermissionGrant::VIEW_ADJUSTMENTS)) {
-        $tabs['Operations']['Records']['/transactions/adjustments'] = ['Adjustment history','list'];
-    }
-    if ($officeUser->can('admin')) {
-        $tabs['Operations']['Movement']['/adjustments'] = ['Stock adjustments','box'];
-        $tabs['Operations']['Purchasing']['/orders'] = ['Purchase orders','list'];
-        $tabs['Administration']['Accounts']['/users'] = ['User management','user'];
-    }
-    if ($officeUser->can(\App\PermissionGrant::CREATE_PURCHASE_ORDERS)) {
-        $tabs['Operations']['Purchasing']['/orders/create'] = ['Create purchase order','in'];
-    }
-    $section = match (true) {
-        request()->is('catalog/*') => 'Inventory',
-        request()->is('reports/expiry','reports/activity','expiry/*','permissions') => 'Monitoring',
-        request()->is('reports','reports/*') => 'Reports',
-        request()->is('users','users/*') => 'Administration',
-        request()->is('account','/') => 'Dashboard',
-        default => 'Operations',
-    };
+    $tabs = \App\Navigation::tabs($officeUser);
+    $section = \App\Navigation::module(request());
+    $activeDestination = \App\Navigation::activeDestination(request());
+    $isCurrent = fn ($path) => \App\RibbonLinks::destination($path) === $activeDestination;
     $icons = [
         'grid'=>'M3 4h18v16H3z M3 10h18 M10 4v16',
         'user'=>'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',
@@ -38,7 +13,6 @@
         'clock'=>'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 6v7l4 2',
         'key'=>'M12 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M11 11l9 9 2-2 M16 16l2-2',
         'print'=>'M7 8V3h10v5 M7 17H3V9h18v8h-4 M7 14h10v7H7z',
-        'filter'=>'M3 4h18l-7 8v7l-4 2v-9z',
     ];
 @endphp
 <svg class="office-symbols" aria-hidden="true"><defs>
@@ -54,12 +28,13 @@
     </div>
     <nav class="office-tabs" id="filing-index" aria-label="Workspace sections">
         @foreach($tabs as $name => $groups)
-            <a id="tab-{{ $name }}" href="{{ url(array_key_first(reset($groups))) }}" data-tab="{{ $name }}" aria-controls="panel-{{ $name }}" class="{{ $name === $section ? 'selected' : '' }}">{{ $name }}</a>
+            <a id="tab-{{ $name }}" href="{{ url($groups ? array_key_first(reset($groups)) : '/reports/stock') }}" data-tab="{{ $name }}" @if($name === $section) aria-current="page" @endif aria-controls="panel-{{ $name }}" class="{{ $name === $section ? 'selected' : '' }}">{{ $name }}</a>
         @endforeach
     </nav>
     <div class="display-tools">
         @if(request()->routeIs('dashboard'))
             <form class="year-control" method="get" action="{{ url('/') }}">
+                @if(request('all_months') === '1')<input type="hidden" name="all_months" value="1">@endif
                 <label for="dashboard-year">Year</label>
                 <select id="dashboard-year" name="year" aria-label="Dashboard year">
                     @foreach(collect(range($currentYear - 1,$currentYear + 1))->push($year)->unique()->sort() as $option)
@@ -78,12 +53,11 @@
                 @foreach($groups as $caption => $links)
                     <div class="ribbon-group"><div class="commands">
                         @foreach($links as $path => [$label,$icon])
-                            <a href="{{ url($path) }}" @if(request()->is(trim($path,'/') ?: '/')) aria-current="page" @endif><svg aria-hidden="true"><use href="#office-{{ $icon }}"/></svg>{{ $label }}</a>
+                            <a href="{{ url($path) }}" @if($name === $section && $isCurrent($path)) aria-current="page" @endif><svg aria-hidden="true"><use href="#office-{{ $icon }}"/></svg>{{ $label }}</a>
                         @endforeach
                     </div><small>{{ $caption }}</small></div>
                 @endforeach
             </div>
         @endforeach
     </div>
-    <div class="formula-bar" hidden><span>@yield('title', 'Dashboard')</span></div>
 </div>

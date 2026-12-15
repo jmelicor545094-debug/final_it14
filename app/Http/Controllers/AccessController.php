@@ -149,7 +149,7 @@ class AccessController extends Controller
 
     public function requestEmail(Request $request)
     {
-        $data = $request->validate(['new_email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')]]);
+        $data = $request->validate(['new_email' => ['required', 'email', 'max:255', new \App\CaseInsensitiveUnique('users','email')]]);
         $url = URL::temporarySignedRoute('account.email.verify', now()->addMinutes(30), [
             'user' => auth()->id(), 'email' => $data['new_email'], 'version' => hash('sha256', $request->user()->email),
         ]);
@@ -164,7 +164,7 @@ class AccessController extends Controller
     {
         abort_unless((int) $request->query('user') === auth()->id()
             && hash_equals(hash('sha256', $request->user()->email), (string) $request->query('version')), 403);
-        $data = $request->validate(['email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')]]);
+        $data = $request->validate(['email' => ['required', 'email', 'max:255', new \App\CaseInsensitiveUnique('users','email')]]);
         $request->user()->forceFill(['email' => $data['email'], 'email_verified_at' => now()])->save();
         Inventory::audit('email_changed', 'users', auth()->id());
 

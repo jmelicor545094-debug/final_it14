@@ -1,0 +1,67 @@
+/* Activity log layout */
+.activity-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; margin:1rem 0; }
+.activity-summary > * { min-width:0; padding:.75rem 1rem; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+.activity-summary span { display:block; color:var(--muted); font-size:.82rem; }
+.activity-summary strong { display:block; margin-top:.2rem; font-size:1.25rem; white-space:nowrap; }
+.activity-filter { display:grid; grid-template-columns:repeat(5,minmax(7rem,1fr)); gap:.65rem; align-items:end; }
+.activity-filter .quick-ranges { grid-column:1/-1; display:flex; gap:.45rem; flex-wrap:wrap; }
+.activity-filter .quick-ranges a { padding:.42rem .75rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--ink); text-decoration:none; }
+.activity-filter .quick-ranges a[aria-current=true] { border-color:var(--teal); box-shadow:inset 0 0 0 1px var(--teal); }
+.activity-filter .search-field { grid-column:span 2; }
+.activity-filter .actions { grid-column:1/-1; }
+.activity-table-wrap { max-height:70vh; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+.activity-table { min-width:58rem; }
+.activity-table thead th { position:sticky; top:0; z-index:2; }
+.activity-table tbody tr:hover td { background:var(--grid-hover,var(--index)); }
+.activity-table .activity-time { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.activity-action { display:inline-flex; align-items:center; min-height:1.75rem; padding:.25rem .55rem; border:1px solid var(--line); border-radius:999px; background:var(--surface-2,var(--surface)); color:var(--ink); font-size:.78rem; font-weight:650; }
+.activity-action.login { background:#dff3ef; color:#12615a; border-color:#8dcac2; }
+.activity-action.excel { background:#e7effb; color:#315b91; border-color:#9db8dd; }
+.activity-action.stock { background:#fff1cf; color:#76510a; border-color:#dfb85b; }
+.activity-action.danger { background:#fce3e2; color:#8a2722; border-color:#df9b97; }
+.activity-record a { font-weight:650; }
+.activity-details { max-width:28rem; }
+.activity-details details { margin-top:.25rem; }
+.activity-details summary { cursor:pointer; color:var(--teal); }
+.activity-empty { text-align:center; padding:2rem !important; }
+.activity-empty .actions { justify-content:center; margin-top:.65rem; }
+@media (max-width:1100px) {
+    .activity-filter { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:639px) {
+    .activity-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .activity-filter { grid-template-columns:minmax(0,1fr); }
+    .activity-filter .search-field,.activity-filter .actions { grid-column:auto; }
+}
+@media print {
+    .activity-filter,.activity-empty .actions { display:none !important; }
+    .activity-summary { break-inside:avoid; }
+    .activity-table-wrap { max-height:none; overflow:visible; }
+    .activity-table thead th { position:static; }
+    .activity-table thead { display:table-header-group; }
+}
+
+/* Token-based tags keep the same meaning in both color modes. */
+.activity-filter > small { grid-column:1/-1; }
+.activity-table th { background:var(--grid-head); }
+.activity-table-wrap { max-width:100%; }
+.activity-table :is(td,th) { overflow-wrap:anywhere; }
+.activity-table :is(th,td):last-child { white-space:normal; }
+html[data-theme="dark"] .activity-action.login { color:#B8F3DD; background:#123D36; border-color:#39786B; }
+html[data-theme="dark"] .activity-action.excel { color:#D0E2FF; background:#21385A; border-color:#597BA9; }
+html[data-theme="dark"] .activity-action.stock { color:#FFE3A7; background:#483616; border-color:#9B7835; }
+html[data-theme="dark"] .activity-action.danger { color:#FFD0CC; background:#522622; border-color:#A86560; }
+@media print {
+    .activity-table { min-width:0; width:100%; }
+    .activity-details { max-width:none; }
+    .activity-table tr { break-inside:avoid; }
+    .activity-action { color:#111 !important; background:white !important; border-color:#777 !important; }
+    .activity-details details { display:block; }
+    .activity-details details > span { display:block; }
+    .activity-details summary { display:none; }
+}
+
+@media print {
+    .activity-details:has(details) > .activity-detail-preview { display:none; }
+    .activity-details details::details-content { content-visibility:visible; height:auto; }
+}

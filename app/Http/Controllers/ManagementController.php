@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Inventory;
+use App\Pagination;
 use App\ItemSku;
+use App\NumberFormat;
 use App\PermissionGrant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Hash};
 use Illuminate\Validation\{Rule, ValidationException};
+use NumberFormatter;
 
 class ManagementController extends Controller
 {
@@ -15,21 +18,18 @@ class ManagementController extends Controller
 
     public function catalog(Request $request, string $type)
     {
-        $query = $type === 'items' ? Inventory::stock()->orderBy('i.name') : DB::table($type)->orderBy('name');
+        if ($type === 'items') {
+            return app(\App\ItemCatalog::class)->show($request);
+        }
+        $query = DB::table($type)->orderBy('name');
         if ($request->filled('q')) {
-            $term = '%'.$request->string('q')->limit(120, '').'%';
-            $query->where(function ($q) use ($type, $term) {
-                $q->where($type === 'items' ? 'i.name' : 'name', 'like', $term);
-                if ($type === 'items') {
-                    $q->orWhere('i.code', 'like', $term);
-                }
-            });
+            $query->whereLike('name', '%'.$request->string('q')->limit(120, '').'%');
         }
         if (in_array($request->query('status'), ['1', '0'], true)) {
-            $query->where($type === 'items' ? 'i.active' : 'active', (int) $request->query('status'));
+            $query->where('active', (int) $request->query('status'));
         }
 
-        return view('catalog', ['type' => $type, 'rows' => $query->paginate(15)->withQueryString()]);
+        return view('catalog', ['type' => $type, 'rows' => $query->paginate(Pagination::perPage($request, 15))->withQueryString()]);
     }
 
     public function catalogForm(Request $request, ItemSku $skus, string $type, ?int $id = null)
@@ -49,7 +49,8 @@ class ManagementController extends Controller
             $preview = $skus->findPreview($token, (int) $oldCategory, $request->user()->id);
         }
 
-        return view('catalog-form', compact('type', 'record', 'categories', 'preview', 'clinicalEquipmentId'));
+        $unitLocked = $type === 'items' && $record && \App\ItemUnits::hasHistory($record->id);
+        return view('catalog-form', compact('type', 'record', 'categories', 'preview', 'clinicalEquipmentId', 'unitLocked'));
     }
 
     public function previewItemSku(Request $request, ItemSku $skus)
@@ -61,22 +62,36 @@ class ManagementController extends Controller
 
     public function saveCatalog(Request $request, ItemSku $skus, string $type, ?int $id = null)
     {
+        if ($type === 'items' && $request->filled('reorder_level')) {
+            try {
+                $request->merge(['reorder_level' => NumberFormat::normalizeSubmittedNumber($request->input('reorder_level'))]);
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['reorder_level' => $e->getMessage()]);
+            }
+        }
+
+        $unitRecord = $type === 'items' && $id ? DB::table('items')->find($id) : null;
+        abort_if($type === 'items' && $id && ! $unitRecord,404);
+        if ($unitRecord && ! $request->has('unit') && \App\ItemUnits::hasHistory($id)) {
+            $request->merge(['unit'=>\App\ItemUnits::formValue($unitRecord->unit)]);
+        }
         $rules = ['active' => 'required|boolean', 'name' => ['required', 'string', 'max:160']];
         if ($type === 'items') {
             $rules += [
-                'category_id' => 'required|integer|exists:categories,id', 'unit' => 'required|string|max:50',
+                'category_id' => 'required|integer|exists:categories,id',
+                'unit' => ['required','string','max:255',Rule::in(\App\ItemUnits::allowed($unitRecord))],
                 'reorder_level' => 'required|integer|min:0|max:1000000',
                 'expiry_tracked' => $id === null ? 'sometimes|required|boolean' : 'required|boolean',
                 'batch_tracked' => 'sometimes|required|boolean',
                 'description' => 'nullable|string|max:1500',
             ];
             if ($id === null) {
-                $rules['code'] = ['required_if:sku_mode,auto,custom', 'nullable', 'string', 'max:60', Rule::unique('items', 'code')];
+                $rules['code'] = ['required_if:sku_mode,auto,custom', 'nullable', 'string', 'max:60', new \App\CaseInsensitiveUnique('items','code')];
                 $rules['sku_mode'] = ['sometimes', 'required', Rule::in(['auto', 'custom'])];
                 $rules['sku_reservation'] = ['required_if:sku_mode,auto', 'nullable', 'uuid'];
             }
         } else {
-            $rules['name'][] = Rule::unique($type)->ignore($id);
+            $rules['name'][] = new \App\CaseInsensitiveUnique($type,'name',$id);
             $rules += $type === 'categories' ? ['description' => 'nullable|string|max:1500'] : [
                 'contact_person' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:50',
                 'email' => 'nullable|email|max:255', 'address' => 'nullable|string|max:255',
@@ -84,16 +99,27 @@ class ManagementController extends Controller
             ];
             if ($type === 'categories' && $id === null) {
                 $rules['category_code'] = [
-                    'required', 'string', 'max:24', 'regex:/\A[A-Z0-9]+\z/', Rule::unique('categories'),
+                    'required', 'string', 'max:24', 'regex:/\A[A-Z0-9]+\z/', new \App\CaseInsensitiveUnique('categories','category_code'),
                 ];
             }
         }
-        $data = $request->validate($rules);
+        $data = $request->validate($rules,['unit.in'=>'Choose a unit from the list.','unit.required'=>'Select a unit of measure.']);
         $reservationId = ($data['sku_mode'] ?? null) === 'auto' ? $data['sku_reservation'] : null;
         unset($data['sku_mode'], $data['sku_reservation']);
         DB::transaction(function () use ($type, $data, $id, $skus, $reservationId, $request) {
             $original = $id ? DB::table($type)->lockForUpdate()->find($id) : null;
             abort_if($id && ! $original, 404);
+            if ($type === 'items' && $original) {
+                if ($data['unit'] === \App\ItemUnits::CURRENT) $data['unit'] = $original->unit;
+                if ($data['unit'] !== $original->unit) {
+                    if (\App\ItemUnits::hasHistory($id)) {
+                        throw ValidationException::withMessages(['unit'=>'Locked because this item has stock history']);
+                    }
+                    if (! array_key_exists($data['unit'],config('units'))) {
+                        throw ValidationException::withMessages(['unit'=>'Choose a unit from the list.']);
+                    }
+                }
+            }
             $category = null;
             if ($type === 'items' && $original && (bool) $original->expiry_tracked !== (bool) $data['expiry_tracked']
                 && DB::table('stock_batches')->where('item_id', $id)->where('remaining', '>', 0)->exists()) {
@@ -130,9 +156,9 @@ class ManagementController extends Controller
     public function users(Request $request)
     {
         $term = '%'.$request->string('q')->limit(120, '').'%';
-        $rows = DB::table('users')->where(fn ($q) => $q->where('name', 'like', $term)
-            ->orWhere('username', 'like', $term)->orWhere('email', 'like', $term))
-            ->orderBy('name')->paginate(15)->withQueryString();
+        $rows = DB::table('users')->where(fn ($q) => $q->whereLike('name', $term)
+            ->orWhereLike('username', $term)->orWhereLike('email', $term))
+            ->orderBy('name')->paginate(Pagination::perPage($request, 15))->withQueryString();
 
         return view('users', compact('rows'));
     }
@@ -148,8 +174,8 @@ class ManagementController extends Controller
     public function saveUser(Request $request, ?int $id = null)
     {
         $data = $request->validate(AccessController::profileRules() + [
-            'username' => ['required', 'alpha_dash:ascii', 'max:80', Rule::unique('users')->ignore($id)],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($id)],
+            'username' => ['required', 'alpha_dash:ascii', 'max:80', new \App\CaseInsensitiveUnique('users','username',$id)],
+            'email' => ['required', 'email', 'max:255', new \App\CaseInsensitiveUnique('users','email',$id)],
             'role' => 'required|in:admin,staff', 'active' => 'required|boolean',
             'password' => [($id ? 'nullable' : 'required'), 'string', 'min:10', 'max:72'],
         ]);
@@ -212,11 +238,11 @@ class ManagementController extends Controller
         $search = is_string($search) ? mb_substr(trim($search), 0, 120) : '';
         if ($search !== '') {
             $term = '%'.$search.'%';
-            $query->where(fn ($q) => $q->where('u.name', 'like', $term)->orWhere('p.request_type', 'like', $term));
+            $query->where(fn ($q) => $q->whereLike('u.name', $term)->orWhereLike('p.request_type', $term));
         }
 
         return response()->view('permissions', [
-            'rows' => $query->latest('p.created_at')->orderByDesc('p.id')->paginate(12)->withQueryString(),
+            'rows' => $query->latest('p.created_at')->orderByDesc('p.id')->paginate(Pagination::perPage($request, 12))->withQueryString(),
             'status' => $status,
             'search' => $search,
             'hasFilters' => $status !== 'all' || $search !== '',

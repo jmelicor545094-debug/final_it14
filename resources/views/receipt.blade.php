@@ -5,15 +5,14 @@
 @php($titles = ['in'=>'Stock-in receipt','out'=>'Internal stock issue','adjustment'=>'Stock adjustment receipt','reversal'=>'Stock reversal receipt'])
 <div class="page-header">
     <div><p class="eyebrow">Davao MedCare Inventory System</p><h1>{{ $titles[$transaction->type] }}</h1><p class="mono">{{ $transaction->reference }}</p></div>
-    <div class="actions no-print"><a class="button secondary" href="{{ url('/transactions') }}">Transactions</a><button type="button" class="primary" data-print>Print receipt</button></div>
+    <div class="actions no-print"><a class="button secondary" href="{{ url($isAdjustment ? '/transactions/adjustment-history' : '/transactions/history') }}">{{ $isAdjustment ? 'Adjustment history' : 'Transactions' }}</a><button type="button" class="primary" data-print>Print receipt</button></div>
 </div>
 <section class="panel">
     <ul class="list">
         <li><span>Movement date</span><strong>{{ $transaction->posted_on }}</strong></li>
         <li><span>Recorded by</span><strong>{{ $transaction->actor }}</strong></li>
-        @if($transaction->supplier)<li><span>Supplier</span><strong>{{ $transaction->supplier }}</strong></li>@endif
-        @if($transaction->requester)<li><span>Requested by</span><strong>{{ $transaction->requester }}</strong></li>@endif
-        @if($transaction->notes)<li><span>Notes</span><strong>{{ $transaction->notes }}</strong></li>@endif
+        <li><span>Details</span><div class="transaction-party">@include('partials.transaction-party', ['partyRecord'=>$transaction, 'fullParty'=>true])</div></li>
+        @if($transaction->type !== 'adjustment' && filled($transaction->notes))<li><span>{{ $transaction->type === 'reversal' ? 'Reversal reason' : 'Notes' }}</span><strong>{{ $transaction->notes }}</strong></li>@endif
         @if($transaction->archived_at)<li><span>Archive status</span><strong>Archived</strong></li>@endif
         @if($reversal)<li><span>Reversed by</span><a href="{{ url('/transactions/'.$reversal->id) }}">{{ $reversal->reference }}</a></li>@endif
         @if($transaction->reverses_id)<li><span>Original movement</span><a href="{{ url('/transactions/'.$transaction->reverses_id) }}">View original</a></li>@endif
@@ -28,8 +27,8 @@
             <td>{{ \App\Inventory::batchReference($line->stock_batch_id) }}</td>
             <td>{{ $line->lot ?? 'Not specified' }}</td>
             <td>{{ $line->expiry_date ?: 'Non-expiring' }}</td>
-            <td class="num">{{ $line->quantity > 0 ? '+' : '' }}{{ $line->quantity }}</td>
-            <td class="num">₱{{ number_format($line->unit_cost, 4) }}</td>
+            <td class="num">{{ $line->quantity > 0 ? '+' : '' }}@qty(abs($line->quantity))</td>
+            <td class="num">@money($line->unit_cost)</td>
         </tr>
     @endforeach
     </tbody></table></div>

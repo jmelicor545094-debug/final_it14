@@ -22,13 +22,13 @@ class StockAdjustmentHistoryTest extends TestCase
         $receipt = $this->transaction($admin, 'in', 'STOCK-IN-TEST');
         $this->transaction($admin, 'reversal', 'STOCK-REVERSAL-TEST', $receipt);
 
-        $this->get('/transactions/adjustments')->assertRedirect('/login');
-        $this->actingAs($staff)->get('/transactions')->assertOk()->assertSee('Stock Adjustment History');
-        $this->get('/transactions/adjustments')->assertOk()->assertSee('Stock Adjustment History')
+        $this->get('/transactions/adjustment-history')->assertRedirect('/login');
+        $this->actingAs($staff)->get('/transactions/history')->assertOk()->assertSee('Adjustment history');
+        $this->get('/transactions/adjustment-history?view=all')->assertOk()->assertSee('Stock Adjustment History')
             ->assertSee('ADJ-TEST')->assertSee('ADJ-ARCHIVED')->assertSee('ADJ-REVERSAL')->assertSee('Archived')
             ->assertDontSee('STOCK-IN-TEST')->assertDontSee('STOCK-REVERSAL-TEST');
-        $this->get('/transactions/adjustments?view=archived')->assertOk()->assertSee('ADJ-ARCHIVED')->assertDontSee('ADJ-TEST');
-        $this->get('/transactions?type=adjustment')->assertOk()->assertSee('ADJ-TEST');
+        $this->get('/transactions/adjustment-history?view=archived')->assertOk()->assertSee('ADJ-ARCHIVED')->assertDontSee('ADJ-TEST');
+        $this->get('/transactions/history?type=adjustment')->assertOk()->assertSee('ADJ-TEST');
         $this->get("/transactions/$adjustment")->assertOk()->assertSee('ADJ-TEST')
             ->assertDontSee('Archive transaction')->assertDontSee('Reverse transaction');
         $this->get("/transactions/$reversal")->assertOk();
@@ -41,7 +41,7 @@ class StockAdjustmentHistoryTest extends TestCase
         $this->assertDatabaseCount('inventory_transactions', 5);
         $this->assertDatabaseCount('permission_grants', 0);
 
-        $this->actingAs($admin)->get('/transactions/adjustments')->assertOk()->assertSee('ADJ-TEST');
+        $this->actingAs($admin)->get('/transactions/adjustment-history')->assertOk()->assertSee('ADJ-TEST');
         $this->get('/adjustments')->assertOk();
         $this->get("/transactions/$adjustment")->assertOk()->assertSee('Archive transaction')->assertSee('Reverse transaction');
     }
@@ -67,7 +67,7 @@ class StockAdjustmentHistoryTest extends TestCase
             ->assertSee('Historical approval note.')->assertSee('Dec 4, 2026 17:10:00 PHT');
         $this->get('/orders/create')->assertForbidden();
         $this->travel(3)->days();
-        $this->get('/transactions/adjustments')->assertOk();
+        $this->get('/transactions/adjustment-history')->assertOk();
         $this->actingAs($admin)->get('/permissions')->assertOk()->assertDontSee('Revoke access');
         $this->assertDatabaseHas('permission_grants', [
             'request_id' => $requestId, 'permission' => 'view-stock-adjustment-records',

@@ -2,19 +2,28 @@
 @section('title', 'Purchase order')
 @section('content')
 @include('partials.document-print')
-<div class="page-header">
-    <div><h1>Purchase order</h1><p class="mono">{{ $order->reference }}</p></div>
+@php
+    $outstanding = $items->sum(fn ($item) => max(0, $item->ordered - $item->received));
+    $canReceive = auth()->user()->can('admin') && $outstanding > 0 && in_array($order->status, ['ordered','partial'], true);
+    $orderDate = $order->created_at ? \Carbon\CarbonImmutable::parse($order->created_at, 'UTC')->setTimezone('Asia/Manila')->format('Y-m-d') : 'Not specified';
+@endphp
+<header class="page-header purchase-order-header">
+    <div class="order-heading">
+        <h1>Purchase order {{ $order->reference }}</h1>
+        <p class="muted order-meta">{{ $order->supplier }} &middot; {{ $orderDate }}</p>
+        @include('partials.order-status', ['orderStatus'=>$order->status])
+        @if($outstanding === 0 && in_array($order->status, ['ordered','partial','received'], true))<p class="muted">All items received</p>@endif
+    </div>
     <div class="actions no-print">
         <a class="button secondary" href="{{ url('/orders') }}">All orders</a>
-        @if(in_array($order->status, ['ordered','partial'], true))<a class="button primary" href="{{ url('/orders/'.$order->id.'/receive') }}">Receive delivery</a>@endif
+        @if($canReceive)<a class="button primary receive-delivery" data-keep-in-header href="{{ url('/orders/'.$order->id.'/receive') }}">Receive delivery</a>@endif
         <button class="secondary" type="button" data-print>Print order</button>
     </div>
-</div>
+</header>
 <section class="panel">
-    <div class="section-title"><h2>{{ $order->supplier }}</h2><span class="tag {{ $order->status === 'received' ? 'good' : '' }}">{{ $order->status === 'partial' ? 'Partially received' : ucfirst($order->status) }}</span></div>
     @if($order->notes)<p class="muted">{{ $order->notes }}</p>@endif
     <div class="table-wrap"><table><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Outstanding</th></tr></thead><tbody>
-    @foreach($items as $item)<tr><td>{{ $item->name }}<small>{{ $item->code }}</small></td><td class="num">{{ $item->ordered }}</td><td class="num">{{ $item->received }}</td><td class="num">{{ $order->status === 'cancelled' ? '—' : $item->ordered - $item->received }}</td></tr>@endforeach
+    @foreach($items as $item)<tr><td>{{ $item->name }}<small>{{ $item->code }}</small></td><td class="num">@qty($item->ordered)</td><td class="num">@qty($item->received)</td><td class="num">{{ $order->status === 'cancelled' ? '—' : \App\NumberFormat::qty($item->ordered - $item->received) }}</td></tr>@endforeach
     </tbody></table></div>
 </section>
 @if(in_array($order->status, ['draft','ordered','partial'], true))
@@ -40,10 +49,10 @@
     <section class="panel"><h2>Order history</h2><ul class="list">
         @foreach($history as $entry)
             @php($data = json_decode($entry->details ?: '{}', true))
-            <li><span>{{ ucfirst(str_replace('_', ' ', $entry->action)) }}@if(isset($data['status'])) · {{ ucfirst($data['status']) }}@endif <small>{{ $entry->actor }}</small>
+            <li><span>{{ ucfirst(str_replace('_', ' ', $entry->action)) }}@if(isset($data['status'])) · @include('partials.order-status', ['orderStatus'=>$data['status']])@endif <small>{{ $entry->actor }}</small>
                 @if($data['notes'] ?? $data['reason'] ?? null)<br>{{ $data['notes'] ?? $data['reason'] }}@endif
                 @foreach($data['outstanding'] ?? [] as $itemId => $quantity)
-                    <br><small>{{ $items->get($itemId)?->code ?? 'Item '.$itemId }} · {{ $quantity }} outstanding</small>
+                    <br><small>{{ $items->get($itemId)?->code ?? 'Item '.$itemId }} · @qty($quantity) outstanding</small>
                 @endforeach
                 </span><small>{{ $entry->created_at }}</small></li>
         @endforeach

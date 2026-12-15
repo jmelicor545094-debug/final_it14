@@ -26,14 +26,14 @@
     </main>
     <footer class="office-status no-print">
         @if(($rows ?? null) instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator)
-            <span>{{ number_format($rows->total()) }} matching records</span>
+            <span>@qty($rows->total()) matching records</span>
         @elseif(isset($items) && is_int($items))
-            <span>{{ number_format($items) }} items</span>
+            <span>@qty($items) items</span>
         @endif
         @if(isset($total) && is_numeric($total))
-            <span>Filtered value ₱{{ number_format($total, 2) }}</span>
+            <span>Filtered value @money($total)</span>
         @elseif(isset($value) && is_numeric($value))
-            <span>Inventory value ₱{{ number_format($value, 2) }}</span>
+            <span>Inventory value @money($value)</span>
         @endif
         <time datetime="{{ $officeTime->toIso8601String() }}">Davao City · {{ $officeTime->format('M j, Y · g:i A') }}</time>
         <div class="identity">

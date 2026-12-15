@@ -1,7 +1,9 @@
 @extends('layout')
-@php($label = ['items'=>'item','categories'=>'category','suppliers'=>'supplier'][$type])
-@php($addingItem = $type === 'items' && !$record)
-@php($customSku = old('sku_mode') === 'custom')
+@php
+    $label = ['items'=>'item','categories'=>'category','suppliers'=>'supplier'][$type];
+    $addingItem = $type === 'items' && !$record;
+    $customSku = old('sku_mode') === 'custom';
+@endphp
 @section('title', ($record ? 'Edit ' : 'Add ').$label)
 @section('content')
 @include('partials.page', ['heading' => ($record ? 'Edit ' : 'Add ').$label])
@@ -30,14 +32,40 @@
             </div>
             <label class="field">Category<select name="category_id" required><option value="">Select category</option>@foreach($categories as $category)<option value="{{ $category->id }}" @if($addingItem && $category->id === $clinicalEquipmentId) data-expiry-default="0" @endif @selected(old('category_id', $record->category_id ?? null) == $category->id)>{{ $category->name }} ({{ $category->category_code }})</option>@endforeach</select></label>
             <h2 class="field-heading full">Stock and allocation</h2>
-            <label class="field">Unit of measure<input name="unit" value="{{ old('unit', $record->unit ?? '') }}" maxlength="50" placeholder="e.g. box" required></label>
-            <label class="field">Reorder level<input type="number" min="0" max="1000000" name="reorder_level" value="{{ old('reorder_level', $record->reorder_level ?? 0) }}" required></label>
+            @php
+                $unitOptions = config('units');
+                $legacyUnit = $record && ! array_key_exists($record->unit,$unitOptions);
+                $unitValue = $unitLocked ? \App\ItemUnits::formValue($record->unit)
+                    : old('unit',$record ? \App\ItemUnits::formValue($record->unit) : '');
+                if (! array_key_exists($unitValue,$unitOptions) && (! $legacyUnit || $unitValue !== \App\ItemUnits::formValue($record->unit))) $unitValue = '';
+                $hintUnit = $unitValue === \App\ItemUnits::CURRENT ? $record->unit : $unitValue;
+            @endphp
+            <label class="field" for="item-unit">Unit of measure
+                <select id="item-unit" name="unit" required data-item-unit data-unit-help-target="reorder-unit-help"
+                        aria-describedby="item-unit-help{{ $unitLocked ? ' item-unit-lock' : '' }}" @disabled($unitLocked)>
+                    <option value="" data-unit-hint="Select a unit to describe the reorder level.">Select unit</option>
+                    @foreach($unitOptions as $value => $caption)
+                        <option value="{{ $value }}" data-unit-hint="{{ \App\ItemUnits::hint($value) }}" @selected($unitValue === $value)>{{ $caption }}</option>
+                    @endforeach
+                    @if($legacyUnit)
+                        <option value="{{ \App\ItemUnits::formValue($record->unit) }}" data-unit-hint="{{ $record->unit === '' ? 'Current unit is blank.' : \App\ItemUnits::hint($record->unit) }}" @selected($unitValue === \App\ItemUnits::formValue($record->unit))>{{ $record->unit === '' ? '(blank)' : $record->unit }} (current)</option>
+                    @endif
+                </select>
+                <small id="item-unit-help">Use the same unit for receipts, issues and reorder levels. Set = several parts counted together as one.</small>
+                @if($unitLocked)
+                    <input type="hidden" name="unit" value="{{ \App\ItemUnits::formValue($record->unit) }}">
+                    <small id="item-unit-lock">Locked because this item has stock history</small>
+                @endif
+            </label>
+            <label class="field">Reorder level<input type="number" min="0" max="1000000" name="reorder_level" value="{{ old('reorder_level', $record->reorder_level ?? 0) }}" aria-describedby="reorder-unit-help" required>
+                <small id="reorder-unit-help" aria-live="polite">{{ $unitValue === \App\ItemUnits::CURRENT && $record->unit === '' ? 'Current unit is blank.' : \App\ItemUnits::hint($hintUnit) }}</small>
+            </label>
             @php($expiryTracking = (string) old('expiry_tracked', $record->expiry_tracked ?? ''))
-            <label class="field">Expiry tracking
+            <label class="field">Issue order
                 <select name="expiry_tracked" required>
-                    <option value="">Select an allocation rule</option>
-                    <option value="1" @selected($expiryTracking === '1')>Expiry-tracked / FEFO</option>
-                    <option value="0" @selected($expiryTracking === '0')>Non-expiring / FIFO</option>
+                    <option value="">Select issue order</option>
+                    <option value="1" @selected($expiryTracking === '1')>Expiry-tracked (FEFO: earliest expiry first)</option>
+                    <option value="0" @selected($expiryTracking === '0')>Non-expiring (FIFO: oldest received first)</option>
                 </select>
                 <small>Use expiry tracking when the manufacturer specifies an expiry date.</small>
             </label>

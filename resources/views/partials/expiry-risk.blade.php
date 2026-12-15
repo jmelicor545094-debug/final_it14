@@ -12,7 +12,7 @@
         <thead><tr><th scope="col">Expiry risk</th><th scope="col" class="num">Batches</th></tr></thead>
         <tbody>
             @foreach($expiryRisk as $bucket)
-                <tr><th scope="row">{{ $bucket['label'] }}</th><td class="num">{{ number_format($bucket['count']) }}</td></tr>
+                <tr><th scope="row">{{ $bucket['label'] }}</th><td class="num">@qty($bucket['count'])</td></tr>
             @endforeach
         </tbody>
     </table>

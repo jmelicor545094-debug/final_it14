@@ -29,7 +29,7 @@
         <p class="muted">Add a separate line for every lot number or expiry date, even for the same item. The system assigns each received line an internal batch ID.</p>
     @endif
     <div class="line-rows" data-lines>
-        @foreach(old('lines', [0 => []]) as $index => $line)
+        @foreach(old('lines', [0 => !$order && $type === 'in' ? ['item_id' => request()->integer('item_id')] : []]) as $index => $line)
             @include('partials.line', ['index' => $index, 'line' => $line])
         @endforeach
     </div>
@@ -37,7 +37,7 @@
     <p class="muted">{{ $type === 'in' ? 'Expiry-tracked items require both fields. For non-expiring items, leave expiry blank and enter a lot number if batch tracking is enabled.' : 'Expiry-tracked items use FEFO. Non-expiring items use FIFO.' }}</p>
     <div class="actions form-actions">
         <button class="primary" @disabled($items->isEmpty() || ($type === 'in' && !$order && $suppliers->isEmpty()))>{{ $type === 'in' ? 'Post receipt' : 'Post issue' }}</button>
-        <a class="button secondary" href="{{ url($order ? '/orders/'.$order->id : '/transactions') }}">Cancel</a>
+        <a class="button secondary" href="{{ url($order ? '/orders/'.$order->id : '/transactions/history') }}">Cancel</a>
     </div>
 </form>
 @endsection

@@ -158,30 +158,13 @@ form.panel > .actions.form-actions { border-top: 1px solid var(--line); margin-t
     font-weight: 400;
 }
 
-.inline-check {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.inline-check input {
-    width: auto;
-    min-height: auto;
-}
-
 .form-actions {
     margin-top: 13px;
 }
 
-.tabs {
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-}
 
-/* Section links and pagination carry the same pill shape as the header. */
-.tabs a, .pagination a {
+/* Pagination links follow the header shape. */
+.pagination a {
     display: inline-flex;
     align-items: center;
     padding: .38rem .8rem;
@@ -192,8 +175,7 @@ form.panel > .actions.form-actions { border-top: 1px solid var(--line); margin-t
     font-weight: 550;
     text-decoration: none;
 }
-.tabs a.current { background: var(--navy); color: var(--white); }
-.tabs a:hover, .pagination a:hover { text-decoration: underline; }
+.pagination a:hover { text-decoration: underline; }
 .pagination {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
     gap: .65rem; margin-top: 1rem; font-size: .875rem;
@@ -286,7 +268,7 @@ form.panel > .actions.form-actions { border-top: 1px solid var(--line); margin-t
         background: #fff;
         color: #000;
     }
-    .sidebar,.topbar,.no-print,.button,button,.pagination,.filter,.tabs {
+    .sidebar,.topbar,.no-print,.button,button,.pagination,.filter {
         display: none!important;
     }
     .print-only {
@@ -364,12 +346,31 @@ form.panel > .actions.form-actions { border-top: 1px solid var(--line); margin-t
     letter-spacing: normal;
 }
 
-@media print {
-    .inventory-chart {
-        display: none !important;
-    }
-    .chart-table {
-        overflow: visible;
-    }
+.compact-pagination { justify-content:flex-start; }
+.compact-pagination .pagination-showing { flex:1 1 100%; color:var(--muted); }
+.pagination-desktop,.pagination-phone { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; }
+.pagination-desktop .current-page { display:inline-flex; align-items:center; justify-content:center; min-width:2.25rem; min-height:2.25rem; border-radius:999px; background:var(--navy); color:var(--white); }
+.pagination-desktop .ellipsis,.pagination-desktop .disabled,.pagination-phone .disabled { color:var(--muted); }
+.rows-per-page,.go-to-page { display:flex; align-items:center; gap:.45rem; }
+.rows-per-page label,.go-to-page label { font-size:.82rem; color:var(--muted); }
+.rows-per-page select { width:auto; min-width:5.5rem; min-height:2.25rem; }
+.go-to-page input { width:5rem; min-height:2.25rem; }
+.go-to-page button { min-height:2.25rem; }
+.pagination-phone { display:none; }
+@media (max-width:639px) {
+    .pagination-desktop { display:none; }
+    .pagination-phone { display:flex; width:100%; justify-content:space-between; }
+    .rows-per-page { width:100%; justify-content:space-between; }
 }
 
+
+/* Compact list navigation keeps the page jump off the phone layout. */
+.compact-pagination .pagination-desktop,
+.compact-pagination .pagination-phone { min-width:0; }
+.compact-pagination .disabled { padding:.38rem .45rem; }
+.compact-pagination .rows-per-page,
+.compact-pagination .go-to-page { flex-wrap:wrap; }
+.compact-pagination .go-to-page input { width:5rem; min-width:0; }
+@media (max-width:639px) {
+    .compact-pagination .go-to-page { display:none; }
+}

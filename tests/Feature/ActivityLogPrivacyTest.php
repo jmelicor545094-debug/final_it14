@@ -36,7 +36,7 @@ class ActivityLogPrivacyTest extends TestCase
             ->assertViewHas('rows', fn ($rows) => $rows->total() === 1 && (int) $rows->first()->actor_id === $staff->id);
         $this->get('/reports/activity?q=Audit+Administrator')->assertOk()
             ->assertViewHas('rows', fn ($rows) => $rows->total() === 0);
-        $this->get('/transactions')->assertOk()->assertSee('AUDIT-ADMIN-ISSUE');
+        $this->get('/transactions/history')->assertOk()->assertSee('AUDIT-ADMIN-ISSUE');
         $this->get('/transactions/'.$transaction)->assertOk()->assertSee('AUDIT-ADMIN-ISSUE');
 
         $this->actingAs($admin)->get('/reports/activity')->assertOk()

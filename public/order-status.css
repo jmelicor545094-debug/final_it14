@@ -1,0 +1,26 @@
+/* Shared order statuses follow the active light or dark palette. */
+.tag.order-status {
+    display:inline-flex; align-items:center; gap:.45rem; padding:.5rem .8rem;
+    font-size:1rem; line-height:1.3; font-weight:700; border-radius:6px;
+    color:var(--ink); background:var(--grid-head); border:1px solid currentColor; box-shadow:none;
+}
+.order-status svg { flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.tag.order-status-ordered { color:var(--teal); background:var(--light); }
+.tag.order-status-partial { color:var(--ink); background:var(--warning-wash); }
+.tag.order-status-received { color:var(--green); background:var(--light); }
+.tag.order-status-cancelled { color:var(--red); background:var(--danger-wash); }
+.purchase-order-header { align-items:center; }
+.purchase-order-header .order-heading { min-width:0; }
+.purchase-order-header h1 { overflow-wrap:anywhere; }
+.purchase-order-header .order-meta { margin:.4rem 0 .8rem; }
+.purchase-order-header .receive-delivery { color:#fff; background:#11675F; border-color:#11675F; }
+@media (max-width:639px) {
+    .purchase-order-header { display:flex; flex-direction:column; align-items:stretch; }
+    .purchase-order-header .actions { width:100%; }
+    .purchase-order-header .receive-delivery { width:100%; justify-content:center; text-align:center; }
+}
+@media print {
+    .purchase-order-header .actions { display:none !important; }
+    .content .tag.order-status { font-size:12pt; padding:2mm 3mm; color:black; background:white; border:.5pt solid black; }
+    .purchase-order-header { break-inside:avoid; break-after:avoid; }
+}

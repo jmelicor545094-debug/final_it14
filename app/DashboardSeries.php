@@ -13,8 +13,8 @@ class DashboardSeries
             ->join('inventory_transactions as t', 't.id', '=', 'l.inventory_transaction_id')
             ->whereBetween('posted_on', ["$year-01-01", "$year-12-31"])
             ->whereIn('type', ['in', 'out'])
-            ->selectRaw("SUBSTR(posted_on, 6, 2) AS month, SUM(CASE WHEN type = 'in' THEN quantity ELSE 0 END) AS incoming, SUM(CASE WHEN type = 'out' THEN -quantity ELSE 0 END) AS outgoing")
-            ->groupByRaw('SUBSTR(posted_on, 6, 2)')->get()->keyBy('month');
+            ->selectRaw("EXTRACT(MONTH FROM posted_on) AS month, SUM(CASE WHEN type = 'in' THEN quantity ELSE 0 END) AS incoming, SUM(CASE WHEN type = 'out' THEN -quantity ELSE 0 END) AS outgoing")
+            ->groupByRaw('EXTRACT(MONTH FROM posted_on)')->get()->keyBy(fn ($row) => sprintf('%02d',(int) $row->month));
 
         $months = [];
         foreach (range(1, 12) as $month) {
@@ -42,8 +42,8 @@ class DashboardSeries
         $groups = DB::table('purchase_order_lines as l')->join('purchase_orders as o', 'o.id', '=', 'l.purchase_order_id')
             ->whereBetween('o.created_at', [($year - 2).'-01-01', ($year + 1).'-01-01'])
             ->whereIn('o.status', ['ordered','partial','received'])
-            ->selectRaw('SUBSTR(o.created_at,1,4) AS cohort, SUM(l.ordered) AS ordered, SUM(l.received) AS received')
-            ->groupByRaw('SUBSTR(o.created_at,1,4)')->get()->keyBy('cohort');
+            ->selectRaw('EXTRACT(YEAR FROM o.created_at) AS cohort, SUM(l.ordered) AS ordered, SUM(l.received) AS received')
+            ->groupByRaw('EXTRACT(YEAR FROM o.created_at)')->get()->keyBy('cohort');
         return array_map(fn ($y) => ['label' => (string) $y, 'ordered' => (int) ($groups->get($y)->ordered ?? 0),
             'received' => (int) ($groups->get($y)->received ?? 0)], range($year - 2, $year));
     }

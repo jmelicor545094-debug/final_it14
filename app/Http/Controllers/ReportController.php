@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\ActivityLog;
+use App\ActivityQuery;
 use App\DashboardSeries;
 use App\ExcelExport;
 use App\Inventory;
+use App\Pagination;
 use App\PermissionGrant;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -21,13 +24,14 @@ class ReportController extends Controller
     public function dashboard(Request $request)
     {
         $active = Inventory::stock()->where('i.active', true);
-        $items = (clone $active)->count();
-        $value = Inventory::stock()->sum(DB::raw('COALESCE(balance.on_hand, 0) * i.average_cost'));
+        $figures = Inventory::figures();
+        $items = (int) $figures->items;
+        $value = $figures->value;
         $low = (clone $active)->whereRaw('COALESCE(balance.available, 0) < i.reorder_level');
-        $lowCount = (clone $low)->count();
+        $lowCount = (int) $figures->low;
         $lowItems = $low->orderBy('i.name')->limit(6)->get();
         $recentItems = (clone $active)->orderByDesc('i.id')->limit(5)->get();
-        $threshold = $this->threshold();
+        $threshold = Inventory::nearExpiryDays();
         $near = $this->expiryRows($threshold)->where('b.expiry_date', '>', Inventory::today())->count();
         $expired = Inventory::expired()->count();
         $categories = DB::table('categories as c')->join('items as i', 'i.category_id', '=', 'c.id')
@@ -48,12 +52,26 @@ class ReportController extends Controller
         $currentYear = now('Asia/Manila')->year;
         $year = (int) ($request->validate(['year' => 'nullable|integer|between:1900,2100'])['year'] ?? $currentYear);
         $months = DashboardSeries::months($year);
+        $allMonths = $request->validate(['all_months'=>'nullable|in:0,1'])['all_months'] ?? '0';
+        $displayCount = $allMonths === '1' || $year < $currentYear ? 12
+            : ($year === $currentYear ? now('Asia/Manila')->month : 6);
+        $displayMonths = array_slice($months, 0, $displayCount);
+        foreach ($displayMonths as $index => &$month) {
+            if ($year > $currentYear || ($year === $currentYear && $index >= now('Asia/Manila')->month)) {
+                $month['in'] = $month['out'] = $month['net'] = 0;
+            }
+        }
+        unset($month);
+        $monthlyTotals = [];
+        foreach (['in'=>'Total in', 'out'=>'Total out', 'net'=>'Total net'] as $key=>$label) {
+            $monthlyTotals[$key] = $label.': '.\App\NumberFormat::qty(array_sum(array_column($displayMonths, $key)));
+        }
         $coverage = DashboardSeries::coverage();
         $history = DashboardSeries::history();
         $change = $history ? bcsub($history[29]['value'], $history[22]['value'], 6) : null;
         $annualOrders = $admin ? DashboardSeries::purchases($year) : [];
         $riskUnits = $this->expiryRisk($threshold, true);
-        return response()->view('dashboard', compact('year','currentYear','months','coverage','history','change','annualOrders','riskUnits','items', 'value', 'lowCount', 'lowItems', 'recentItems', 'near',
+        return response()->view('dashboard', compact('displayMonths','allMonths','displayCount','monthlyTotals','year','currentYear','months','coverage','history','change','annualOrders','riskUnits','items', 'value', 'lowCount', 'lowItems', 'recentItems', 'near',
             'expired', 'categories', 'recent', 'movements', 'categoryValues', 'expiryRisk', 'threshold',
             'orders', 'requests'))->header('Cache-Control', 'private, no-store');
     }
@@ -88,7 +106,7 @@ class ReportController extends Controller
                 $rounded = bcadd($value, '0.005', 2);
 
                 return ['label' => $category->label, 'value' => $value,
-                    'formatted' => '₱'.preg_replace('/\B(?=(\d{3})+\.)/', ',', $rounded)];
+                    'formatted' => \App\NumberFormat::money($rounded)];
             })->all();
     }
 
@@ -119,137 +137,80 @@ class ReportController extends Controller
         $filters = $request->validate([
             'q' => 'nullable|string|max:120', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d',
             'status' => 'nullable|in:all,near,expired,quarantined,low,on_order',
+            'actor' => 'nullable|integer', 'action' => 'nullable|string|max:100',
+            'per_page' => 'nullable|integer|in:10,25,50,100',
         ]);
-        $term = '%'.($filters['q'] ?? '').'%';
+        if (! empty($filters['from']) && ! empty($filters['to']) && $filters['from'] > $filters['to']) {
+            throw ValidationException::withMessages(['to' => 'The To date must be on or after the From date.'])->redirectTo(url()->current());
+        }
+        $perPage = Pagination::perPage($request, 20);
         $status = $filters['status'] ?? 'all';
         $movements = null;
         $threshold = null;
         $total = null;
         $dateColumn = null;
-        switch ($type) {
-            case 'stock':
-                $query = Inventory::stock()->where(fn ($q) => $q->where('i.name', 'like', $term)->orWhere('i.code', 'like', $term)->orWhere('c.name', 'like', $term));
-                if ($status === 'low') {
-                    $query->where('i.active', true)->whereRaw('COALESCE(balance.available, 0) < i.reorder_level');
-                } elseif ($status === 'on_order') {
-                    $query->where('pending.incoming', '>', 0);
-                }
-                $total = (clone $query)->sum(DB::raw('COALESCE(balance.on_hand, 0) * i.average_cost'));
-                $query->orderBy('i.name')->orderBy('i.id');
-                $movements = $this->movements();
-                break;
-
-            case 'suppliers':
-                $query = DB::table('suppliers')->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('contact_person', 'like', $term))->orderBy('name');
-                break;
-
-            case 'deliveries':
-                $query = DB::table('inventory_transactions as t')->join('suppliers as s', 's.id', '=', 't.supplier_id')
-                    ->leftJoin('purchase_orders as o', 'o.id', '=', 't.purchase_order_id')
-                    ->where('t.type', 'in')
-                    ->where(fn ($q) => $q->where('s.name', 'like', $term)->orWhere('t.reference', 'like', $term)->orWhere('o.reference', 'like', $term))
-                    ->select('t.id', 't.posted_on', 't.reference', 's.name as supplier', 'o.reference as order_reference')
-                    ->orderByDesc('t.posted_on')->orderByDesc('t.id');
-                $dateColumn = 't.posted_on';
-                break;
-
-            case 'activity':
-                $query = DB::table('activity_logs as l')->leftJoin('users as u', 'u.id', '=', 'l.actor_id')
-                    ->where(fn ($q) => $q->where('l.action', 'like', $term)->orWhere('l.subject', 'like', $term)->orWhere('u.name', 'like', $term))
-                    ->select('l.*', 'u.name as actor')->latest('l.id');
-                if (! $request->user()->can('admin')) {
-                    $query->where('l.actor_id', $request->user()->id);
-                }
-                $dateColumn = 'l.created_at';
-                break;
-
-            case 'expiry':
-                $threshold = $this->threshold();
-                $query = $this->expiryRows($threshold)->where(fn ($q) => $q->where('i.name', 'like', $term)->orWhere('b.lot', 'like', $term)->orWhere('i.code', 'like', $term));
-                if ($status === 'near') {
-                    $query->where('b.expiry_date', '>', Inventory::today());
-                } elseif ($status === 'expired') {
-                    $query->where('b.expiry_date', '<=', Inventory::today());
-                } elseif ($status === 'quarantined') {
-                    $query->where('b.quarantined', true);
-                }
-                $dateColumn = 'b.expiry_date';
-                break;
+        if ($type === 'activity' && ! $request->user()->can('admin')) unset($filters['actor']);
+        $activityScope = $type === 'activity' ? ActivityQuery::scope($request->user()) : null;
+        $queryFilters = $filters;
+        if ($type === 'expiry') {
+            $threshold = Inventory::nearExpiryDays();
+            $queryFilters['near_expiry_days'] = $threshold;
         }
-        if ($dateColumn) {
-            foreach (['from' => '>=', 'to' => '<='] as $filter => $operator) {
-                if (! empty($filters[$filter])) {
-                    $query->whereDate($dateColumn, $operator, $filters[$filter]);
-                }
-            }
+        $query = \App\ReportQueries::report($request, $type, $queryFilters);
+        if ($type === 'stock') {
+            $total = (clone $query)->sum(DB::raw('COALESCE(balance.on_hand, 0) * i.average_cost'));
+            $movements = $this->movements();
         }
+        $dateColumn = match ($type) {
+            'deliveries'=>'t.posted_on', 'expiry'=>'b.expiry_date', 'activity'=>'l.created_at', default=>null,
+        };
 
+        $activitySummary = null;
+        $activityActors = collect();
+        $activityActions = collect();
         if ($request->query('export') === 'xlsx') {
             abort_unless(in_array($type, ['stock', 'deliveries', 'expiry', 'activity'], true), 404);
 
-            return $this->export($query, $type, $filters);
+            return $this->export($query, $type, $queryFilters);
         }
 
         if ($type === 'stock') {
-            $threshold = $this->threshold();
+            $threshold = Inventory::nearExpiryDays();
             $categoryValues = $this->categoryValues();
             $expiryRisk = $this->expiryRisk($threshold);
+        }
+
+        $expiryWindow = $type === 'expiry' ? Inventory::nearExpiryWindow($threshold) : null;
+        $rows = $query->paginate($perPage)->appends($filters);
+        if ($type === 'activity') {
+            $rows->setCollection(ActivityLog::decorate($rows->getCollection()));
+            $activitySummary = ActivityQuery::todayTotals($activityScope);
+            $activitySummary->matching = $rows->total();
+            $activityActions = (clone $activityScope)->distinct()->orderBy('action')->pluck('action');
+            if ($request->user()->can('admin')) {
+                $activityActors = DB::table('users')->whereIn('id', (clone $activityScope)->select('actor_id'))
+                    ->orderBy('name')->pluck('name', 'id');
+            }
         }
 
         return response()->view('report', [
             'type' => $type, 'title' => self::REPORTS[$type], 'reports' => self::REPORTS,
             'categoryValues' => $categoryValues ?? [], 'expiryRisk' => $expiryRisk ?? [],
-            'rows' => $query->paginate(20)->appends($filters), 'movements' => $movements, 'threshold' => $threshold,
+            'rows' => $rows, 'movements' => $movements, 'threshold' => $threshold,
             'total' => $total, 'status' => $status, 'filterDate' => $dateColumn !== null,
-            'filters' => $filters,
+            'filters' => $filters, 'activitySummary' => $activitySummary,
+            'activityActors' => $activityActors, 'activityActions' => $activityActions, 'expiryWindow'=>$expiryWindow,
         ])->header('Cache-Control', 'private, no-store');
     }
 
     private function export(Builder $query, string $type, array $filters)
     {
-        switch ($type) {
-            case 'stock':
-                return ExcelExport::download($query, 'stock-summary', $filters,
-                    ['SKU', 'Item', 'Category', 'Unit', 'Available', 'On hand', 'On order', 'Reorder level',
-                        'Average cost (PHP)', 'Value (PHP)', 'Status'],
-                    fn ($row) => [$row->code, $row->name, $row->category, $row->unit, $row->available,
-                        $row->on_hand, $row->on_order, $row->reorder_level, ExcelExport::money($row->average_cost),
-                        ExcelExport::money($row->value), $row->active ? 'Active' : 'Inactive'], range(4, 9));
-
-            case 'deliveries':
-                return ExcelExport::download($query, 'supplier-deliveries', $filters,
-                    ['Receipt', 'Date', 'Supplier', 'Purchase order'],
-                    fn ($row) => [$row->reference, $row->posted_on, $row->supplier, $row->order_reference]);
-
-            case 'expiry':
-                return ExcelExport::download($query, 'expiry', $filters,
-                    ['SKU', 'Item', 'Internal Batch ID', 'Manufacturer lot', 'Expiry', 'Remaining', 'Status'],
-                    fn ($row) => [$row->code, $row->name, Inventory::batchReference($row->id), $row->lot,
-                        $row->expiry_date, $row->remaining, $row->quarantined ? 'Quarantined'
-                            : ($row->expiry_date <= Inventory::today() ? 'Expired' : 'Near expiry')], [5]);
-
-            case 'activity':
-                // Do not include this download's audit entry or new entries arriving during streaming.
-                $query->where('l.id', '<=', (clone $query)->max('l.id') ?? 0);
-
-                // Raw details may contain contact data, account-change payloads, or tokens.
-                return ExcelExport::download($query, 'activity-log', $filters,
-                    ['Time', 'Actor', 'Action', 'Record'],
-                    fn ($row) => [$row->created_at, $row->actor ?? 'System', ucfirst(str_replace('_', ' ', $row->action)),
-                        str_replace('_', ' ', $row->subject).($row->subject_id ? ' #'.$row->subject_id : '')]);
-        }
-    }
-
-    private function threshold(): int
-    {
-        return (int) (DB::table('inventory_settings')->where('id', 1)->value('near_expiry_days') ?? 90);
+        return ExcelExport::download(...\App\ReportSheets::report($query, $type, $filters));
     }
 
     private function expiryRows(int $threshold)
     {
-        return Inventory::expiryTrackedBatches()
-            ->where('b.expiry_date', '<=', now('Asia/Manila')->addDays($threshold)->toDateString())
-            ->select('b.*', 'i.name', 'i.code')->orderBy('b.expiry_date')->orderBy('b.id');
+        return \App\ReportQueries::expiryRows($threshold);
     }
 
     public function cleanupPreview(Request $request)
@@ -288,12 +249,22 @@ class ReportController extends Controller
 
     public function expirySettings(Request $request)
     {
-        $data = $request->validate(['near_expiry_days' => 'required|integer|min:1|max:730']);
-        DB::transaction(function () use ($data) {
-            DB::table('inventory_settings')->updateOrInsert(['id' => 1], $data);
-            Inventory::audit('expiry_settings_updated', 'inventory_settings', 1, $data);
-        });
+        $message = 'Enter a whole number of days from '.Inventory::NEAR_EXPIRY_MIN_DAYS.' to '.Inventory::NEAR_EXPIRY_MAX_DAYS.'.';
+        $data = $request->validate(['near_expiry_days'=>[
+            'required','integer','between:'.Inventory::NEAR_EXPIRY_MIN_DAYS.','.Inventory::NEAR_EXPIRY_MAX_DAYS,
+        ]], ['near_expiry_days.required'=>$message,'near_expiry_days.integer'=>$message,'near_expiry_days.between'=>$message]);
+        $days = (int) $data['near_expiry_days'];
+        DB::transaction(function () use ($days) {
+            $setting = DB::table('inventory_settings')->where('id',1)->lockForUpdate()->first();
+            $old = $setting ? (int) $setting->near_expiry_days : Inventory::NEAR_EXPIRY_DEFAULT_DAYS;
+            if (! $setting) {
+                DB::table('inventory_settings')->insert(['id'=>1,'near_expiry_days'=>$days]);
+            } elseif ($old !== $days) {
+                DB::table('inventory_settings')->where('id',1)->update(['near_expiry_days'=>$days]);
+            }
+            if ($old !== $days) Inventory::audit('expiry_settings_updated','inventory_settings',1,['old'=>$old,'new'=>$days]);
+        },3);
 
-        return back()->with('status', 'Expiry threshold saved.');
+        return back()->with('status', 'Near-expiry warning set to '.$days.' days. This changes which batches are flagged; no stock records were changed.');
     }
 }

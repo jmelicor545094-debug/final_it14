@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Inventory;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\{Auth, DB, Hash};
 
@@ -10,26 +11,42 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
-        if (! app()->environment('local')) {
-            throw new \RuntimeException('Demo accounts are available only in the local environment.');
+        if (! app()->environment('local', 'testing')) {
+            throw new \RuntimeException('Demo accounts are available only in local or testing environments.');
         }
         DB::transaction(function () {
             if (DB::table('users')->whereIn('username', ['demo-admin', 'demo-staff'])->exists()) {
-                return;
+                throw new \RuntimeException('Existing demo accounts must be renamed with medcare:set-demo-logins; no seed data was changed.');
             }
-            if (DB::table('users')->exists() || DB::table('items')->exists()) {
-                throw new \RuntimeException('Use the demo seeder on an empty database.');
+            $definitions = [
+                'admin' => ['name'=>'Demo Administrator','email'=>'admin@example.test','role'=>'admin'],
+                'staff' => ['name'=>'Demo Inventory Staff','email'=>'staff@example.test','role'=>'staff'],
+            ];
+            $existing = DB::table('users')->lockForUpdate()->get(['username','name','email','role']);
+            foreach ($existing as $user) {
+                $expected = $definitions[$user->username] ?? null;
+                if ($expected === null || $user->name !== $expected['name']
+                    || $user->email !== $expected['email'] || $user->role !== $expected['role']) {
+                    throw new \RuntimeException('The demo seeder refuses to change existing non-demo accounts.');
+                }
+            }
+            $hasInventory = DB::table('items')->exists() || DB::table('categories')->exists()
+                || DB::table('suppliers')->exists() || DB::table('inventory_transactions')->exists();
+            if ($hasInventory) {
+                if ($existing->count() === 2) return;
+                throw new \RuntimeException('Use the demo seeder on an empty inventory.');
             }
 
+            $accounts = User::unguarded(function () use ($definitions) {
+                return [
+                    'admin' => User::updateOrCreate(['username'=>'admin'],
+                        $definitions['admin'] + ['password'=>Hash::make('admin')]),
+                    'staff' => User::updateOrCreate(['username'=>'staff'],
+                        $definitions['staff'] + ['password'=>Hash::make('staff')]),
+                ];
+            });
+            $admin = $accounts['admin']->id;
             $stamp = ['created_at' => now(), 'updated_at' => now()];
-            $admin = DB::table('users')->insertGetId($stamp + [
-                'name' => 'Demo Administrator', 'username' => 'demo-admin', 'email' => 'admin@example.test',
-                'password' => Hash::make('MedCareDemo2026!'), 'role' => 'admin',
-            ]);
-            DB::table('users')->insert($stamp + [
-                'name' => 'Demo Inventory Staff', 'username' => 'demo-staff', 'email' => 'staff@example.test',
-                'password' => Hash::make('MedCareDemo2026!'), 'role' => 'staff',
-            ]);
             foreach (['Medical consumables' => 'MC', 'Personal protective equipment' => 'PPE', 'Clinical equipment' => 'CE'] as $name => $code) {
                 $categories[$name] = DB::table('categories')->insertGetId($stamp + ['name' => $name, 'category_code' => $code]);
             }

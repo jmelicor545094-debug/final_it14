@@ -67,7 +67,9 @@ Administrator and staff dashboards show role-appropriate inventory summaries, in
 - A valuation donut and table by category, using on-hand stock and moving weighted-average cost in PHP. It includes inactive items with on-hand stock and quarantined balances. The existing active-item counts by category are displayed separately.
 - An expiry risk donut and table counting dated, expiry-tracked batches with positive on-hand stock. Buckets are Expired, Within 30 days, day 31 through the configured warning threshold, and Safe. When the warning threshold is 30 days or less, the day-31 bucket is empty and Safe begins after day 30.
 
-The dashboard shows annual monthly stock-in, stock-out and net units, a two-series comparison, reorder coverage by category, a stock-health radar and the current share of active items strictly above reorder. The annual selector controls dated movements and the administrator’s three-year purchase-order comparison. The purchasing comparison groups ordered and received units by creation year for orders currently ordered, partial or received. Current-stock cards use present balances. The expiry overview sums remaining units, while the detailed risk chart counts batches. The 30-day value trend and change from one week earlier appear when the ledger can reproduce current item balances and weighted-average costs.
+The dashboard shows annual monthly stock-in, stock-out and net units, reorder coverage by category, a stock-health radar and the current share of active items strictly above reorder. The annual selector controls dated movements and the administrator’s three-year purchase-order comparison. The purchasing comparison groups ordered and received units by creation year for orders currently ordered, partial or received. Current-stock cards use present balances. The expiry overview sums remaining units, while the detailed risk chart counts batches. The 30-day value trend and change from one week earlier appear when the ledger can reproduce current item balances and weighted-average costs.
+
+Module pills navigate to their home pages; the loaded page selects its own pill and ribbon. The ribbon is the only section navigation and places page actions after the section links with a divider. Each page retains one search/filter form. At widths below 640 px, the ribbon scrolls horizontally and the active section link is brought into view. In-page Table/Charts, chart series and theme controls remain available.
 
 The charts are local SVGs drawn from server-computed data. Table and Charts buttons retain the choice for the browser session. Each report chart has an accessible name, a text summary, an empty state and corresponding table. The light, dark and auto settings persist on this device. Auto follows the operating system and print uses the light palette. The brand emblem appears in navigation, browser tabs and print headers. Guest screens use the full Davao MedCare Pharma OPC artwork.
 
@@ -129,6 +131,11 @@ Posted movements update batch balances. The catalog derives on-hand, available, 
 
 Stock Summary, Transactions, Expiry Watch, Delivery History, and Activity Log provide filtered Excel (.xlsx) downloads. Administrators and Inventory Staff can export the first four reports. Activity Log exports include all matching entries for administrators and only the signed-in staff member's entries for Inventory Staff. The system audits successful exports.
 
+An administrator or staff member can download one Excel workbook with a Summary sheet and one sheet per report they are permitted to export, for a selected date range. Row counts per sheet are capped, and the system audits successful exports.
+
+The combined download defaults to the last 30 Manila calendar days, accepts at most 366 inclusive days and caps each data sheet at 50,000 rows. It applies the date range through the existing report queries, without carrying over report-specific filters. Stock summary remains a current snapshot. Summary lists sheet counts, current inventory figures and any truncation. Individual exports retain their current behavior.
+
+
 Both roles can open the reports below. Views are paginated, with browser printing or print-to-PDF for the current page. Search and filters apply as shown:
 
 | Report or view | Search and filters |
@@ -146,7 +153,7 @@ Both roles can open the reports below. Views are paginated, with browser printin
 
 ### 3.9 Expired-item review and cleanup
 
-- The default near-expiry warning threshold is 90 days. Administrators can set it to a whole number from 1 through 730 and the change is audited.
+- The default near-expiry warning threshold is 90 days. Administrators can set it to a whole number from 1 through 365 and the change is audited.
 - The expiry watch and cleanup use the expiry-tracked setting, dated batches, and positive remaining balances. The expiry date itself counts as expired in Manila time. Non-expiring items are excluded.
 - The administrator’s dry-run preview lists up to 100 expired, non-quarantined batches and their proposed quarantine. Preview stores the listed IDs and a confirmation token in the session.
 - The confirmed **Run cleanup** action requires an explicit acknowledgment and the preview token. It rechecks the listed batches under lock, quarantines only those still eligible, clears the preview, and records the changed batch IDs and count when any batches change.
@@ -236,6 +243,7 @@ The table below reflects the schema after all committed migrations. Application 
 | `activity_logs` | Optional `actor_id` for system events, indexed `action`, `subject`, optional `subject_id`, optional JSON `details`, indexed `created_at`. The subject fields can identify different record types. |
 | `inventory_settings` | `near_expiry_days` (unsigned small integer, default 90). The app uses row `id = 1` and falls back to 90 before a setting is saved. |
 | `item_sku_sequences` | Unsigned tiny-integer primary key `id` and unsigned big-integer `last_number` (default 0). The migration initializes the global counter at `id = 1`. |
+| `adjustment_reference_sequences` | Singleton unsigned tiny-integer primary key `id` and unsigned big-integer `last_number`. Committed review reservations are never reclaimed. |
 | `item_sku_reservations` | UUID primary key `id`, required `user_id` and `category_id`, unique `code` (60 characters maximum), indexed `expires_at`. |
 | `password_reset_tokens`, `sessions` | Reset tokens are keyed by email with token and creation time. Sessions have a string ID, optional indexed user ID, IP and user agent, payload, and indexed last activity. |
 | `cache`, `cache_locks` | Laravel cache tables with keys and indexed expiration. Cache stores values and locks store owners. |
@@ -257,6 +265,7 @@ Foreign keys link the domain records. Active fields and transaction archive time
 | `2026_12_02_000003` | Add permission and duration fields to requests and create the original time-limited grant schema. |
 | `2026_12_02_000004` | Add grant revocation fields. |
 | `2026_12_02_000005` | Make grant duration and expiry nullable to support purchase-order creation access until revocation. |
+| `2026_12_12_000001` | Create and initialize the independent forward-only adjustment reference sequence without changing existing transactions. |
 
 ## 6. Route map
 
@@ -289,8 +298,10 @@ GET           /catalog/{type}/edit/{id?}             Admin              Add / ed
 POST          /catalog/{type}/{id?}                  Admin              Create / update catalog record
 POST          /catalog/items/sku-preview            Admin              Reserve and return preview SKU
 GET/POST      /stock/{type}                         Both               Stock movement form / post
-GET           /transactions                        Both               Active, archived, and all records
-GET           /transactions/adjustments            Both               Stock Adjustment History
+GET           /transactions                       Both               Legacy transaction-list redirect
+GET           /transactions/history               Both               Transactions (Active/Archived/All)
+GET           /transactions/adjustments            Both               Legacy adjustment-list redirect
+GET           /transactions/adjustment-history     Both               Stock Adjustment History (Active/Archived/All)
 GET           /transactions/{id}                    Both               Printable movement record
 POST          /transactions/{id}/archive            Admin              Archive / restore movement
 POST          /transactions/{id}/reverse            Admin              Post compensating movement
@@ -301,6 +312,7 @@ POST          /orders                              Admin, Draft grant Save draft
 GET           /orders/{id}                          Admin              Order details, receipts, history
 POST          /orders/{id}/status                   Admin              Mark ordered / cancel
 GET/POST      /orders/{id}/receive                  Admin              Delivery form / post receipt
+GET           /reports/export-all                   Both               Combined Excel workbook
 GET           /reports/{type?}                      Both               Report list view and filters
 GET/POST      /expiry/cleanup                       Admin              Preview / confirm quarantine
 POST          /expiry/settings                      Admin              Save warning threshold
@@ -354,6 +366,7 @@ Catalog types are `items`, `categories`, and `suppliers`. Stock types are `in` a
 ## 10. Confirmed requirements and defaults
 
 1. Login uses a username and password. Account creation requires a unique email, which the account workflow uses for password recovery and verified email changes.
+   Demo tools are restricted to local/testing environments; the one-time dry-run-first login command preserves user IDs and history, and normal password-management policies remain unchanged.
 2. The application uses Laravel 12. Its documented local setup uses XAMPP MariaDB and PHP with BCMath and PDO MySQL.
 3. The default near-expiry threshold is 90 days and administrators can change it. Expiry-tracked items use FEFO. Non-expiring items use FIFO and are excluded from expiry alerts and cleanup.
 4. Stock-out is an internal issue. Philippine pesos (PHP) are used for inventory valuation. Sales, tax, payments, and invoicing are outside the implementation.
@@ -380,3 +393,49 @@ Catalog types are `items`, `categories`, and `suppliers`. Stock types are `in` a
 - Is moving weighted-average acquisition cost the approved valuation policy, and is quarantine followed by a manual adjustment the approved final disposition for expired stock?
 - Should excess deliveries continue to be refused, or should a separate over-delivery workflow be specified?
 - What backup/restore procedure, HTTPS and secure-cookie configuration, and accessibility verification are required for production? The repository does not establish deployment settings or formal conformance.
+
+### Adjustment history clarification
+
+The Operations ribbon has one Adjustment history link. Its canonical route is /transactions/adjustment-history, defaulting to Active. Active, Archived and All retain the previous row sets, including reversals of adjustments, and share filters, counts, pagination, printing and Excel export. Both roles retain read access; archive, restore and reversal remain administrator-only receipt actions. Legacy adjustment-list URLs redirect with their query parameters and previous view preserved.
+
+Adjustment reasons and explanations come from existing transaction notes. Signed quantities and Increase/Decrease come from grouped ledger lines; reversals retain the Reversal label. The former supplier/requester display was batch provenance; supplier filtering now applies only to stock-in records. Old references remain immutable, searchable by full or abbreviated display, and full in print, on receipts and in exports.
+
+A new adjustment review commits an ADJ-number reservation before stock posting. The independent adjustment_reference_sequences table stores singleton id and unsigned last_number, initialized above existing numeric ADJ references. Locked increments, the existing unique transaction reference index and unreclaimed reservations prevent reuse. Numbers have at least six digits and grow beyond six. Other document reference formats remain unchanged.
+
+### Transactions list clarification
+
+Transactions has one canonical page at /transactions/history, titled Transactions, with the subtitle Search posted stock movements and open printable records. A shared accessible counted Active / Archived / All link switch is reused by Adjustment history. Active is the default; invalid view values fall back to Active. Counts use one aggregate query over the same filtered role-visible records. All is the union of Active and Archived, and reversals and reversed originals retain their previous visibility.
+
+The Operations ribbon has one Transactions link. Transactions appears only in Operations; its Active, Archived and All views retain the same URLs and filters. Other module actions retain their role checks. The legacy /transactions endpoint redirects with HTTP 302 and preserves view, filters and pagination parameters. Receipt routes remain unchanged. Excel and print use the selected view and existing authorization and audit rules. Archive, restore and reversal remain administrator-only receipt actions. No stored data or table structures change.
+
+### Item units clarification
+
+config/units.php defines the lowercase allowed units piece, box, set, kit, pack, pair, bottle and roll with readable labels. Add/Edit item has a required Unit of measure select, retaining valid old input and an item's legacy current value. A progressive reorder helper describes quantities in the selected unit. Lists, receipts, print and Excel retain the stored unit; Excel unit cells remain explicit text.
+
+Once any batch, stock transaction line (including adjustment/reversal), or purchase-order line exists, the unit is locked in the form and checked under the item-row transaction lock on save. Zero stock and cancelled orders do not remove history. Unused items can change to a configured unit. Legacy units are never normalized automatically; form-only preservation tokens protect blank and whitespace-padded values. The Issue order label replaces Expiry tracking in the item form without changing expiry_tracked values, category defaults, SKU generation, allocation or valuation. No table change is required.
+
+### Type-aware transaction details
+
+Transactions, Adjustment history, receipts, print and Excel share one formatter. Details shows From plus the supplier for stock-in, To plus the requester for stock-out, Reason plus stored notes for adjustments, and Reverses plus the original reference for reversals. Missing values and unsupported types show a dash. Long text uses escaped native details/summary expansion and prints in full. Excel has one Details text column with the same label prefix and unabridged value.
+
+The Supplier (stock-in) filter is enforced as stock-in only, including crafted URLs. Adjustment history has no visible supplier selector. Search includes references, type-appropriate supplier and requester names, stored notes/reasons and reversal target references. Existing permission checks, view counts, archive/reversal logic, quantities and valuation remain unchanged. Historical supplier IDs on adjustments are retained batch provenance and are never displayed as adjustment parties. No stored data or schema is changed by this presentation update.
+
+### Near-expiry warning clarification
+
+The warning threshold is inventory_settings.near_expiry_days on singleton row 1, with a default of 90. Administrators may save whole numbers from 1 to 365; staff see a disabled field and cannot POST the setting. The compact days field has associated help, preserved invalid input and an adjacent error. Expiry watch shows its saved Manila cutoff and the unexpired tracked batch count with positive remaining stock. Expired batches remain listed and the expiry date itself is expired. The legend uses on or past the expiry date, within the window and beyond the window.
+
+A real change appends one readable expiry_settings_updated activity entry with old/new values, actor and timestamp. Unchanged saves and failed validation create no change entry. Readers use the saved setting without a persistent cache. Dashboard warnings, Stock Summary charts, Expiry watch and Inventory/Issue order flags refresh on the next request. The existing fixed 30-day chart bucket is retained. Both Excel export modes show the configured window in the expiry sheet title block, and Expiry watch's print header states the window. Saving the threshold never changes stock, eligibility, quarantine, valuation or history; no schema or automatic data migration is required.
+
+
+### Ribbon link uniqueness
+
+Each module ribbon lists each destination once. Section links take precedence over matching page actions; empty action groups and trailing dividers are not rendered. Purchase orders has one Create purchase order section link, retaining its icon, active state and existing permission checks. Receipt history shortcuts and All orders page actions reuse the corresponding section link. Distinct query-string destinations remain distinct. Contextual filter Reset, form Cancel, summary-card and chart links remain in the page. Each page has one home module, with no cross-module section shortcuts. Identical labels for different destinations are not silently removed and are checked by the navigation tests.
+
+
+### Page-owned navigation and export range
+
+config/navigation.php is the single page-to-module map. Named routes use their existing names; unnamed routes use their existing URI pattern and route parameters. The existing low=1 Inventory filter identifies the Low stock page. Route names, URLs and middleware are unchanged. Unassigned application routes or new constrained page types fail the navigation tests. Detail and form pages highlight their parent section.
+
+Monitoring owns Expiry watch, Low stock (/catalog/items?low=1), Activity log and Permission requests. Operations owns Stock-in, Stock-out, New adjustment, Transactions, Adjustment history, Purchase orders and Create purchase order, subject to existing permissions. Reports owns Stock summary, Supplier directory and Delivery history. Dashboard, Inventory and Administration retain their existing sections. Module pills navigate normally; keyboard arrows move focus without changing the current page's home. The active pill and its section link carry aria-current="page".
+
+Print, Export Excel and Export all reports remain page actions where already supported, including Monitoring reports. Export all reports opens an accessible native dialog with From, To, Cancel and Download. It defaults to the last 30 Manila calendar days and validates an inclusive range of at most 366 days in the browser and on the server. The ribbon has no inline date inputs. Existing working page filters, including expiry-date filters on Expiry watch, remain in their page forms. Without dialog support or JavaScript, the existing export link downloads the default range. Print remains light and hides the shell and export dialog.

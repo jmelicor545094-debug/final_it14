@@ -12,7 +12,7 @@
                     <option value="{{ $batch->id }}" data-item="{{ $batch->name }}"
                         data-lot="{{ $batch->lot ?? 'Not specified' }}" data-expiry="{{ $batch->expiry_date ?? 'Non-expiring' }}"
                         data-balance="{{ $batch->remaining }}" @selected(old('batch_id') == $batch->id)>
-                        {{ $batch->name }} · {{ \App\Inventory::batchReference($batch->id) }} · {{ $batch->remaining }} on hand{{ $batch->quarantined ? ' · Quarantined' : '' }}
+                        {{ $batch->name }} · {{ \App\Inventory::batchReference($batch->id) }} · @qty($batch->remaining) on hand{{ $batch->quarantined ? ' · Quarantined' : '' }}
                     </option>
                 @endforeach
             </select>
@@ -48,6 +48,6 @@
             <small id="adjustment-note-help" @if(old('reason') !== 'other') hidden @endif>Describe why this adjustment is needed.</small>
         </label>
     </div>
-    <div class="actions form-actions"><button class="primary" @disabled($batches->isEmpty())>Review adjustment</button><a class="button secondary" href="{{ url('/transactions') }}">Cancel</a></div>
+    <div class="actions form-actions"><button class="primary" @disabled($batches->isEmpty())>Review adjustment</button><a class="button secondary" href="{{ url('/transactions/adjustment-history') }}">Cancel</a></div>
 </form>
 @endsection

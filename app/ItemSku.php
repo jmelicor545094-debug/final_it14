@@ -47,7 +47,7 @@ class ItemSku
                 if (! $reservation || $reservation->code !== ($attributes['code'] ?? null)) {
                     throw ValidationException::withMessages(['code' => 'This SKU preview is no longer valid. Get a new preview before saving.']);
                 }
-            } elseif ($this->activeReservations()->where('code', $attributes['code'])->lockForUpdate()->first(['id'])) {
+            } elseif (DatabaseDialect::equal($this->activeReservations(),'code',$attributes['code'])->lockForUpdate()->first(['id'])) {
                 throw ValidationException::withMessages(['code' => 'This SKU is reserved. Enter a different custom SKU.']);
             }
         }
@@ -74,8 +74,8 @@ class ItemSku
             $number = (clone $sequence)->value('last_number');
             $code = sprintf('DMC-%s-%06d', $categoryCode, $number);
         } while (
-            DB::table('items')->where('code', $code)->lockForUpdate()->first(['id'])
-            || $this->activeReservations()->where('code', $code)->lockForUpdate()->first(['id'])
+            DatabaseDialect::equal(DB::table('items'),'code',$code)->lockForUpdate()->first(['id'])
+            || DatabaseDialect::equal($this->activeReservations(),'code',$code)->lockForUpdate()->first(['id'])
         );
 
         return $code;

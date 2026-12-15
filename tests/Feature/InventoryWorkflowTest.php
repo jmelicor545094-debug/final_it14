@@ -170,7 +170,7 @@ class InventoryWorkflowTest extends TestCase
         $this->assertDatabaseHas('transaction_lines', ['inventory_transaction_id' => $issue->id, 'quantity' => -1, 'unit_cost' => 20]);
         $this->assertDatabaseHas('items', ['id' => $this->nonExpiring, 'average_cost' => 20]);
         $this->assertDatabaseHas('activity_logs', ['actor_id' => $staff->id, 'action' => 'stock_out', 'subject_id' => $issue->id]);
-        $this->get('/transactions/'.$issue->id)->assertOk()->assertSee('Internal stock issue')->assertSee('₱20.0000')->assertSee('Ward');
+        $this->get('/transactions/'.$issue->id)->assertOk()->assertSee('Internal stock issue')->assertSee('₱20.00')->assertSee('Ward');
         $this->get('/reports/stock')->assertOk()->assertSee('PHP')->assertViewHas('total', fn ($total) => (float) $total === 100.0);
     }
 

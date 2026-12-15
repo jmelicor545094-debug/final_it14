@@ -4,7 +4,7 @@
     const teal=color('aqua'), blue=color('blue'), slate=color('slate'), muted=color('muted'), white=color('plot-on-hero');
     const palette=[teal,blue,slate,color('amber'),color('green'),muted];
     const risks=['red','amber','blue','green'].map(color);
-    const compact=new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1});
+    const compact=new Intl.NumberFormat('en-PH',{maximumFractionDigits:0});
     const fields=(rows,key)=>rows.map(row=>Number(row[key]));
     const series=(label,values,ink)=>({label,data:values,backgroundColor:ink,borderColor:ink});
     function mount(host, draw) {
@@ -44,7 +44,7 @@
                 values.forEach((v,i)=>{const [x,y]=point(i,1.13);shape('circle',{cx:point(i,v/max)[0],cy:point(i,v/max)[1],r:3,fill:blue});shape('text',{x:Math.min(width-28,Math.max(28,x)),y,'font-size':10,fill:muted,'text-anchor':'middle'},labels[i].split(' ')[0]);});
             }
         } else {
-            const ink=['compare','purchases','history'].includes(id)?white:muted;
+            const ink=['purchases','history'].includes(id)?white:muted;
             const values=sets.flatMap(s=>s.data);
             const high=Math.max(1,...values), low=Math.min(0,...values);
             const base=height-24, step=(width-12)/labels.length;
@@ -67,7 +67,6 @@
                 }
             });
             if(id!=='history')labels.forEach((label,i)=>{
-                if(id==='compare' && highlighted(i)) shape('rect',{x:x(i)-step*.48,y:height-16,width:step*.96,height:15,rx:3,fill:blue});
                 shape('text',{x:x(i),y:height-5,'text-anchor':'middle',fill:ink,'font-size':Math.min(10,step*.47)},label.toUpperCase());
             });
         }
@@ -85,7 +84,6 @@ document.querySelectorAll('[data-dashboard]').forEach(root => {
         const months = data.months.map(r => r.label);
         switch (id) {
         case 'monthly': return ['bar',months,[series(mode,fields(data.months,mode),months.map((_,i)=>highlighted(i)?teal:slate))]];
-        case 'compare': return ['line',months,[['in','Stock-in',teal],['out','Stock-out',color('plot-secondary')]].filter(([k])=>root.querySelector('[data-compare="'+k+'"]').checked).map(([k,label,c])=>series(label,fields(data.months,k),c))];
         case 'history': return ['line',data.history.map(r=>r.label),[series('PHP',fields(data.history,'value'),teal)]];
         case 'category': return ['doughnut',data.categories.map(r=>r.label),[series('PHP',fields(data.categories,'value'),data.categories.map((_,i)=>palette[i%palette.length]))]];
         case 'expiry': return ['doughnut',data.riskUnits.map(r=>r.label),[series('Units',fields(data.riskUnits,'count'),risks)]];
@@ -102,10 +100,9 @@ document.querySelectorAll('[data-dashboard]').forEach(root => {
     root.querySelectorAll('[data-month-mode]').forEach(button=>button.addEventListener('click',()=>{
         mode=button.dataset.monthMode;
         root.querySelectorAll('[data-month-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-        root.querySelector('[data-month-total]').textContent=fields(data.months,mode).reduce((a,b)=>a+b,0).toLocaleString('en-PH');
+        root.querySelector('[data-month-total]').textContent=data.monthlyTotals[mode];
         hosts.filter(h=>h.dataset.plot==='monthly').forEach(draw);
     }));
-    root.querySelectorAll('[data-compare]').forEach(box=>box.addEventListener('change',()=>hosts.filter(h=>h.dataset.plot==='compare').forEach(draw)));
     root.querySelectorAll('[data-unit]').forEach(button=>button.addEventListener('click',()=>{
         root.querySelectorAll('[data-unit]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
         root.querySelectorAll('[data-money]').forEach(label=>{label.textContent=label.dataset[button.dataset.unit]});

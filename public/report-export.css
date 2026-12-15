@@ -1,0 +1,13 @@
+/* The date range lives in the dialog, never in the scrolling ribbon. */
+.report-export-dialog { width:min(34rem,calc(100vw - 2rem)); max-width:100%; }
+.report-export-dialog p { color:var(--muted); margin:.7rem 0 1rem; }
+.combined-export { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.combined-export label { display:grid; gap:.3rem; min-width:0; }
+.combined-export input { width:100%; min-height:36px; }
+.combined-export .actions { grid-column:1 / -1; justify-content:flex-end; }
+@media (max-width:639px) {
+    .combined-export { grid-template-columns:minmax(0,1fr); }
+    .combined-export .actions { align-items:stretch; }
+    .combined-export .actions button { flex:1; }
+}
+@media print { .report-export-dialog,.combined-export { display:none !important; } }

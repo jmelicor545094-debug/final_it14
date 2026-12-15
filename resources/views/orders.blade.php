@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title', 'Purchase orders')
 @section('content')
-@include('partials.page', ['heading' => 'Purchase orders', 'subtitle' => 'Replenish low-stock inventory and track incoming deliveries.', 'action' => ['/orders/create', 'Create purchase order']])
+@include('partials.page', ['heading' => 'Purchase orders', 'subtitle' => 'Replenish low-stock inventory and track incoming deliveries.'])
 <section class="panel">
     <form class="filter">
         <label class="field">Search<input name="q" value="{{ request('q') }}" placeholder="Reference or supplier"></label>
@@ -12,7 +12,7 @@
     </form>
     <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Supplier</th><th>Status</th><th>Created</th></tr></thead><tbody>
     @forelse($rows as $row)
-        <tr><td><a class="mono" href="{{ url('/orders/'.$row->id) }}">{{ $row->reference }}</a></td><td>{{ $row->supplier }}</td><td><span class="tag {{ $row->status === 'received' ? 'good' : '' }}">{{ $row->status === 'partial' ? 'Partially received' : ucfirst($row->status) }}</span></td><td>{{ substr($row->created_at, 0, 10) }}</td></tr>
+        <tr><td><a class="mono" href="{{ url('/orders/'.$row->id) }}">{{ $row->reference }}</a></td><td>{{ $row->supplier }}</td><td>@include('partials.order-status', ['orderStatus'=>$row->status])</td><td>{{ substr($row->created_at, 0, 10) }}</td></tr>
     @empty<tr><td colspan="4" class="empty">No purchase orders match your filters.</td></tr>@endforelse
     </tbody></table></div>
     @include('partials.pages')

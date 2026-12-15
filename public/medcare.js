@@ -1,3 +1,29 @@
+function formatMoney(value) {
+    if (value === null || value === undefined || value === '') return '₱0.00';
+    const text = String(value).replace(/,/g, '').trim();
+    if (!/^\-?\d+(?:\.\d+)?$/.test(text)) return '₱0.00';
+    const negative = text.startsWith('-');
+    const absolute = negative ? text.slice(1) : text;
+    const amount = new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2}).format(Number(absolute));
+    return negative ? '-' + amount : amount;
+}
+
+function formatQty(value, allowFractions = false) {
+    if (value === null || value === undefined || value === '') return '—';
+    const text = String(value).replace(/,/g, '').trim();
+    if (!/^\-?\d+(?:\.\d+)?$/.test(text)) return '—';
+    const number = Number(text);
+    return new Intl.NumberFormat('en-PH', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: allowFractions ? 6 : 0
+    }).format(number);
+}
+
+if (typeof window !== 'undefined') {
+    window.formatMoney = formatMoney;
+    window.formatQty = formatQty;
+}
+
 document.querySelectorAll('[data-confirmation-dialog]').forEach((dialog) => {
     const message = dialog.querySelector('[data-confirmation-message]');
     const cancelButton = dialog.querySelector('[data-confirmation-cancel]');
@@ -282,4 +308,15 @@ document.querySelectorAll('[data-line-form]').forEach((form) => {
         orderSearch.addEventListener('input', filterOrderItems);
         filterOrderItems();
     }
+});
+
+// Unit dropdown progressive enhancement. Hints are generated from the server configuration.
+document.querySelectorAll('select[data-item-unit]').forEach(select => {
+    const helper = document.getElementById(select.dataset.unitHelpTarget);
+    if (!helper) return;
+    const updateUnitHint = () => {
+        helper.textContent = select.selectedOptions[0]?.dataset.unitHint || 'Select a unit to describe the reorder level.';
+    };
+    select.addEventListener('change', updateUnitHint);
+    updateUnitHint();
 });

@@ -8,7 +8,7 @@
             @else
                 @php($colors = $kind === 'category-value' ? ['aqua','blue','slate','amber','green','muted'] : ['red','amber','blue','green'])
                 @foreach($series as $row)
-                    <li><i style="--swatch:var(--{{ $colors[$loop->index % count($colors)] }})"></i>{{ $row['label'] }} · {{ $row['formatted'] ?? number_format($row['count']) }}</li>
+                    <li><i style="--swatch:var(--{{ $colors[$loop->index % count($colors)] }})"></i>{{ $row['label'] }} · {{ $row['formatted'] ?? \App\NumberFormat::qty($row['count']) }}</li>
                 @endforeach
             @endif
         </ul>

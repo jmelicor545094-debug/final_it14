@@ -10,6 +10,10 @@ use Illuminate\Validation\ValidationException;
 
 class Inventory
 {
+    public const NEAR_EXPIRY_DEFAULT_DAYS = 90;
+    public const NEAR_EXPIRY_MIN_DAYS = 1;
+    public const NEAR_EXPIRY_MAX_DAYS = 365;
+
     public const ADJUSTMENT_REASONS = [
         'damaged' => 'Damaged',
         'expired' => 'Expired',
@@ -60,13 +64,37 @@ class Inventory
             ->where('i.expiry_tracked', true)->whereNotNull('b.expiry_date')->where('b.remaining', '>', 0);
     }
 
+    public static function nearExpiryDays(): int
+    {
+        return (int) (DB::table('inventory_settings')->where('id', 1)->value('near_expiry_days') ?? self::NEAR_EXPIRY_DEFAULT_DAYS);
+    }
+
+    public static function nearExpiryWindow(int $days): array
+    {
+        $today = now('Asia/Manila')->startOfDay();
+        $cutoff = $today->copy()->addDays($days)->toDateString();
+        $count = self::expiryTrackedBatches()->where('b.expiry_date','>',$today->toDateString())
+            ->where('b.expiry_date','<=',$cutoff)->count();
+        return ['days'=>$days,'cutoff'=>$cutoff,'count'=>$count];
+    }
+
+
+    public static function figures(): object
+    {
+        return DB::query()->fromSub(self::stock(), 'stock')->selectRaw(
+            'COUNT(CASE WHEN active = TRUE THEN 1 END) AS items,
+            COUNT(CASE WHEN active = TRUE AND available < reorder_level THEN 1 END) AS low,
+            COUNT(CASE WHEN active = TRUE AND available = 0 THEN 1 END) AS empty_count,
+            COALESCE(SUM(value), 0) AS value')->first();
+    }
+
     public static function stock(): Builder
     {
         $balances = DB::table('stock_batches as b')->join('items as item', 'item.id', '=', 'b.item_id')
             ->selectRaw('b.item_id, SUM(b.remaining) AS on_hand,
-                SUM(CASE WHEN item.active = 1 AND b.quarantined = 0 AND
-                ((item.expiry_tracked = 1 AND b.expiry_date > ?) OR
-                (item.expiry_tracked = 0 AND b.expiry_date IS NULL)) THEN b.remaining ELSE 0 END) AS available', [self::today()])
+                SUM(CASE WHEN item.active = TRUE AND b.quarantined = FALSE AND
+                ((item.expiry_tracked = TRUE AND b.expiry_date > ?) OR
+                (item.expiry_tracked = FALSE AND b.expiry_date IS NULL)) THEN b.remaining ELSE 0 END) AS available', [self::today()])
             ->groupBy('b.item_id');
         $incoming = DB::table('purchase_order_lines as l')->join('purchase_orders as o', 'o.id', '=', 'l.purchase_order_id')
             ->whereIn('o.status', ['ordered', 'partial'])->selectRaw('item_id, SUM(ordered - received) AS incoming')->groupBy('item_id');

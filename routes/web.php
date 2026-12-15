@@ -7,6 +7,9 @@ use App\Http\Controllers\ReportController;
 use App\PermissionGrant;
 use Illuminate\Support\Facades\Route;
 
+// Health checks are read-only and must not start database sessions or expose connection details.
+Route::get('/health', \App\Http\Controllers\HealthController::class)->withoutMiddleware('web')->name('health');
+
 Route::middleware('guest')->controller(AccessController::class)->group(function () {
     Route::get('/login', 'loginPage')->name('login');
     Route::post('/login', 'login')->middleware('throttle:10,1');
@@ -46,8 +49,10 @@ Route::middleware(['auth', 'can:active'])->group(function () {
     Route::controller(InventoryController::class)->group(function () {
         Route::get('/stock/{type}', 'form')->whereIn('type', ['in', 'out']);
         Route::post('/stock/{type}', 'post')->whereIn('type', ['in', 'out']);
-        Route::get('/transactions', 'index');
-        Route::get('/transactions/adjustments', 'adjustmentHistory')->middleware('can:'.PermissionGrant::VIEW_ADJUSTMENTS);
+        Route::get('/transactions', 'legacyTransactions');
+        Route::get('/transactions/history', 'index');
+        Route::get('/transactions/adjustments', 'legacyAdjustmentHistory')->middleware('can:'.PermissionGrant::VIEW_ADJUSTMENTS);
+        Route::get('/transactions/adjustment-history', 'adjustmentHistory')->middleware('can:'.PermissionGrant::VIEW_ADJUSTMENTS);
         Route::get('/transactions/{id}', 'receipt')->whereNumber('id');
         Route::middleware('can:'.PermissionGrant::CREATE_PURCHASE_ORDERS)->group(function () {
             Route::get('/orders/create', 'orderForm');
@@ -66,6 +71,7 @@ Route::middleware(['auth', 'can:active'])->group(function () {
         });
     });
     Route::controller(ReportController::class)->group(function () {
+        Route::get('/reports/export-all', fn (\Illuminate\Http\Request $request) => app(\App\AllReportsExport::class)->download($request))->name('reports.export-all');
         Route::get('/reports/{type?}', 'report')->whereIn('type', ['stock', 'suppliers', 'deliveries', 'expiry', 'activity']);
         Route::middleware('can:admin')->group(function () {
             Route::get('/expiry/cleanup', 'cleanupPreview');

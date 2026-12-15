@@ -1,0 +1,16 @@
+/* Override the shared equal-column filter grid for this two-sided setting form. */
+.expiry-threshold-form { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:end; gap:.4rem 1.25rem; }
+.expiry-threshold-form .field { grid-column:1; grid-row:1; width:100%; max-width:70ch; min-width:0; }
+.expiry-threshold-form small { font-weight:400; }
+.expiry-threshold-actions { grid-column:2; grid-row:1; justify-self:end; align-self:end; }
+.expiry-admin-note { grid-column:2; grid-row:2; justify-self:end; max-width:24ch; }
+.expiry-days-control { display:inline-flex; align-items:center; gap:.5rem; width:fit-content; }
+#near-expiry-days { width:7rem; text-align:left; }
+.expiry-field-error { grid-column:1; grid-row:2; color:var(--red); font-weight:600; }
+.expiry-window-info { margin-top:.6rem; }
+.expiry-state-legend { display:flex; flex-wrap:wrap; gap:.7rem 1.2rem; margin:1rem 0; color:var(--ink); }
+@media (max-width:639px) {
+    .expiry-threshold-form { grid-template-columns:minmax(0,1fr); gap:.6rem; }
+    .expiry-threshold-form :is(.field,.expiry-field-error,.expiry-threshold-actions,.expiry-admin-note) { grid-column:1; grid-row:auto; justify-self:stretch; max-width:100%; }
+    .expiry-threshold-form button { width:100%; }
+}

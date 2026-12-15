@@ -27,8 +27,8 @@ class PrintReportTest extends TestCase
             $this->assertSame(0, $xpath->query('//*[contains(concat(" ", @class, " "), " print-only ")]//*[self::button or self::form or self::select or self::input]')->length);
         }
         $this->get('/reports/stock')->assertSee('Filters applied: None');
-        $this->get('/transactions?view=archived')->assertSee('View = Archived')->assertDontSee('Document signatures');
-        $this->get('/transactions/adjustments')->assertDontSee('Document signatures');
+        $this->get('/transactions/history?view=archived')->assertSee('View = Archived')->assertDontSee('Document signatures');
+        $this->get('/transactions/adjustment-history')->assertDontSee('Document signatures');
     }
 
     public function test_print_totals_use_signed_off_server_values_and_round_category_value_once(): void

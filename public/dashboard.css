@@ -1,11 +1,11 @@
-/* The right column spans the lower two rows as in the light reference. */
-.overview-title,.board-head,.legend-row,.ring-row,.series-controls { display:flex; align-items:center; gap:.6rem; }
+/* Six shared cards fill two rows; purchasing spans an additional row for administrators. */
+.overview-title,.board-head,.legend-row,.ring-row { display:flex; align-items:center; gap:.6rem; }
 .overview-title,.board-head,.legend-row { justify-content:space-between; }
 .overview-title { margin:0 0 1rem; flex-wrap:wrap; }
 .overview-title span,.board small { font-size:.8rem; color:var(--muted); }
 .overview {
     display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:clamp(.7rem,1.2vw,1.3rem);
-    grid-template-areas:"a a a b b b b b b c c c" "d d d e e e e e e f f f" "g g g g g g h h h f f f";
+    grid-template-areas:"a a a b b b b b b c c c" "d d d e e e e e e f f f";
     align-items:stretch;
 }
 .board { padding:clamp(.85rem,1.35vw,1.5rem); min-width:0; border-radius:20px; border:1px solid var(--line); background:var(--card); box-shadow:0 5px 14px var(--shadow),inset 0 1px var(--surface); }
@@ -19,9 +19,8 @@
 .dark-card :is(small,a,summary) { color:var(--hero-muted); }
 .dark-card table { color:var(--ink); }
 .balance { grid-area:a; }.movement { grid-area:b; }.health { grid-area:c; }.goals { grid-area:d; }
-.categories { grid-area:e; }.expiry { grid-area:f; }.compare { grid-area:g; }.purchases { grid-area:h; }
-.overview:not(:has(.purchases)) .compare { grid-column:1/10; }
-.big { font-size:clamp(1.45rem,2.3vw,2.8rem); letter-spacing:-.05em; overflow-wrap:anywhere; }
+.categories { grid-area:e; }.expiry { grid-area:f; }.purchases { grid-column:1/-1; }
+.big { font-size:clamp(1.45rem,2.3vw,2.8rem); letter-spacing:-.05em; white-space:nowrap; }
 .ring-row { margin-top:.75rem; font-size:.78rem; }
 .stock-ring { flex:none; display:grid; place-items:center; width:3.2rem; aspect-ratio:1; border-radius:50%; background:conic-gradient(var(--aqua) var(--progress),var(--slate) 0); }
 .stock-ring b { display:grid; place-items:center; width:82%; aspect-ratio:1; background:var(--navy); border-radius:50%; }
@@ -29,13 +28,11 @@
 .board-plot svg,.board-plot canvas { width:100%; height:100%; display:block; }
 .board-plot canvas[hidden] { display:none; }
 .balance .board-plot { height:3.6rem; }
-.compare .board-plot,.purchases .board-plot { height:8.5rem; }
-.switches,.series-controls { display:flex; gap:.25rem; flex-wrap:wrap; }
+.purchases .board-plot { height:8.5rem; }
+.switches { display:flex; gap:.25rem; flex-wrap:wrap; }
 .switches { margin:.55rem 0; }
 .switches button { padding:.28rem .7rem; min-height:2rem; background:var(--surface); color:var(--slate); font-size:.8rem; border:1px solid var(--line); }
 .switches [aria-pressed=true] { color:var(--white); background:var(--button-fill); }
-.series-controls label { display:flex; align-items:center; gap:.3rem; font-size:.82rem; }
-.series-controls input { width:1rem; min-height:1rem; accent-color:var(--aqua); }
 .goal-row,.legend-row { border-top:1px solid var(--line); padding:.45rem 0; }
 .goal-row .legend-row { border:0; padding:0; }
 .legend-row { font-size:.83rem; }
@@ -56,18 +53,29 @@ progress::-webkit-progress-value { background:var(--aqua); border-radius:100px; 
 .balance-chip { display:inline-block; padding:.28rem .7rem; margin-top:.6rem; border-radius:100px; background:var(--grid-head); font-size:.85rem; }
 .dashboard-records { margin-top:1.5rem; }.dashboard-records > summary { font-weight:650; margin-bottom:.7rem; }
 @media(min-width:640px) and (max-width:1050px) {
-    .overview { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"a b" "d e" "c f" "g h"; }
-    .overview:not(:has(.purchases)) .compare { grid-column:1/-1; }
+    .overview { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"a b" "d e" "c f"; }
 }
-@media(max-width:639px) {
-    .overview { grid-template-columns:minmax(0,1fr); grid-template-areas:"a" "d" "b" "e" "c" "f" "g" "h"; }
-    .overview:not(:has(.purchases)) .compare { grid-column:1; }
+@media (max-width:639px) {
+    .overview { grid-template-columns:minmax(0,1fr); grid-template-areas:"a" "d" "b" "e" "c" "f"; }
     .board-plot { height:10.5rem; }
+    .board .big { font-size:clamp(1.1rem,6.5vw,1.45rem); }
 }
 @media print {
     .overview { display:block; }.board { break-inside:avoid; box-shadow:none; border:0; }
-    .board-plot,.stock-ring,.switches,.series-controls { display:none; }
+    .board-plot,.stock-ring,.switches { display:none; }
     .dark-card,.dark-card small { background:white; color:black; }
     .donut > b { position:static; transform:none; }
     details::details-content { content-visibility:visible; }
+}
+
+/* Monthly ledger is shared once. SVGs and the ledger remain available in print. */
+.monthly-summary { font-size:.85rem; }
+.month-range { margin:.5rem 0; }
+#monthly-movements-table caption { text-align:left; font-weight:600; }
+#monthly-movements-table tfoot { font-weight:700; }
+.dark-card .monthly-summary { color:var(--hero-muted); }
+@media print {
+    .overview .board-plot { display:block !important; width:110mm; height:28mm; }
+    #monthly-movements-table { display:block !important; }
+    .dark-card .monthly-summary { color:black; }
 }

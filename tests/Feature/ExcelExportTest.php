@@ -33,13 +33,13 @@ class ExcelExportTest extends TestCase
 
     public function test_excel_links_preserve_filters_and_use_the_existing_access_checks(): void
     {
-        foreach (['/reports/stock', '/transactions', '/transactions/adjustments', '/reports/expiry',
+        foreach (['/reports/stock', '/transactions/history', '/transactions/adjustment-history', '/reports/expiry',
             '/reports/deliveries', '/reports/activity'] as $url) {
             $this->get($url.'?export=xlsx')->assertRedirect('/login');
         }
         foreach (['admin', 'staff'] as $role) {
             $this->actingAs(User::factory()->create(['role' => $role]));
-            foreach (['/reports/stock', '/transactions', '/transactions/adjustments', '/reports/expiry', '/reports/deliveries', '/reports/activity'] as $url) {
+            foreach (['/reports/stock', '/transactions/history', '/transactions/adjustment-history', '/reports/expiry', '/reports/deliveries', '/reports/activity'] as $url) {
                 $this->get($url.'?q=Gauze&page=2')->assertOk()->assertSee('Export Excel')->assertDontSee('Export CSV')
                     ->assertSee('q=Gauze&amp;export=xlsx', false);
                 $this->get($url.'?export=csv&q=Gauze')->assertOk()
@@ -75,7 +75,7 @@ class ExcelExportTest extends TestCase
             $this->assertContains($sheet->getCell("B$n")->getValue(), ['=Ward A', '+Ward B']);
             $this->assertSame(DataType::TYPE_STRING, $sheet->getCell("B$n")->getDataType());
             $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell("J$n")->getDataType());
-            $this->assertEquals(1.23, $sheet->getCell("J$n")->getValue());
+            $this->assertEquals(1.234, $sheet->getCell("J$n")->getValue());
             $out = $sheet->getCell("E$n")->getValue() == 0;
             $this->assertSame($out ? 'FCE3E2' : 'FFF1CF', $sheet->getStyle("A$n")->getFill()->getStartColor()->getRGB());
             if ($out) {
@@ -102,14 +102,44 @@ class ExcelExportTest extends TestCase
         foreach ([$staff, $admin] as $user) {
             $this->actingAs($user);
             $sheet = $this->sheet('/reports/activity?export=xlsx&q=audit_fixture', 'activity-log');
-            $this->assertEquals($user === $staff ? 8 : 9, $sheet->getHighestDataRow());
-            $this->assertSame($user->name, $sheet->getCell('B8')->getValue());
+            $this->assertEquals($user === $staff ? 8 : 10, $sheet->getHighestDataRow());
+            $this->assertSame($staff->name, $sheet->getCell('B8')->getValue());
+            if ($user === $admin) {
+                // The newest match is the staff export whose readable filters mention audit_fixture.
+                $this->assertSame('Excel export', $sheet->getCell('C8')->getValue());
+                $this->assertSame($admin->name, $sheet->getCell('B9')->getValue());
+            }
             $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('A8')->getDataType());
             $this->assertStringNotContainsString('private-token', json_encode($sheet->toArray()));
-            foreach (['/transactions' => 'transactions', '/transactions/adjustments' => 'stock-adjustments',
+            foreach (['/transactions/history' => 'transactions', '/transactions/adjustment-history' => 'stock-adjustments',
                 '/reports/expiry' => 'expiry', '/reports/deliveries' => 'supplier-deliveries'] as $url => $report) {
                 $this->assertSame(7, $this->sheet($url.'?export=xlsx', $report)->getHighestDataRow());
             }
+        }
+    }
+
+    public function test_items_workbook_uses_catalog_filters_and_audits_the_export(): void
+    {
+        $this->get('/catalog/items?export=xlsx')->assertRedirect('/login');
+        $category = DB::table('categories')->insertGetId(['name'=>'Equipment','category_code'=>'CE']);
+        $supplier = DB::table('suppliers')->insertGetId(['name'=>'Supplier']);
+        foreach (['=Tray','Unused'] as $name) {
+            $id = DB::table('items')->insertGetId(['name'=>$name,'code'=>$name,'unit'=>'box','category_id'=>$category,
+                'average_cost'=>'2.345678','expiry_tracked'=>false,'reorder_level'=>2]);
+            if ($name === '=Tray') {
+                DB::table('stock_batches')->insert(['item_id'=>$id,'supplier_id'=>$supplier,'received_on'=>Inventory::today(),
+                    'remaining'=>2,'receipt_cost'=>2]);
+            }
+        }
+        foreach (['admin','staff'] as $role) {
+            $this->actingAs(User::factory()->create(['role'=>$role]));
+            $sheet = $this->sheet('/catalog/items?export=xlsx&low=1&issue=FIFO','inventory-items');
+            $this->assertSame('A8',$sheet->getFreezePane());
+            $this->assertSame('=Tray',$sheet->getCell('B8')->getValue());
+            $this->assertSame(DataType::TYPE_STRING,$sheet->getCell('B8')->getDataType());
+            $this->assertSame(DataType::TYPE_NUMERIC,$sheet->getCell('J8')->getDataType());
+            $this->assertEquals(4.69,$sheet->getCell('J9')->getValue());
+            $this->assertDatabaseHas('activity_logs',['actor_id'=>auth()->id(),'action'=>'excel_export']);
         }
     }
 
