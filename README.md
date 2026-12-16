@@ -14,10 +14,12 @@ php artisan serve --host=127.0.0.1 --port=8000
 
 **For local demonstration only; change before any deployment.** These credentials are set only by the local/testing demo tools; existing installations keep their current logins until the explicit update command is applied.
 
-| Username | Password | Role |
-| --- | --- | --- |
-| admin | admin | Administrator |
-| staff | staff | Inventory Staff |
+| Username | Role |
+| --- | --- |
+| admin | Administrator |
+| staff | Inventory Staff |
+
+Obtain the current password from the administrator. This guide does not disclose account passwords; production account secrets are supplied privately through deployment variables.
 
 The demo seeder supports only local and testing environments. Fresh installs use hashed passwords and username-keyed updateOrCreate. Repeating a completed seed preserves the existing demo inventory and accounts. It refuses unrelated users and directs installations with the original demo usernames to the command below. Do not reseed an installed inventory to rename accounts.
 
@@ -143,6 +145,10 @@ Monitoring owns Expiry watch, Low stock (/catalog/items?low=1), Activity log and
 Print, Export Excel and Export all reports remain page actions where already supported, including Monitoring reports. Export all reports opens an accessible native dialog with From, To, Cancel and Download. It defaults to the last 30 Manila calendar days and validates an inclusive range of at most 366 days in the browser and on the server. The ribbon has no inline date inputs. Existing working page filters, including expiry-date filters on Expiry watch, remain in their page forms. Without dialog support or JavaScript, the existing export link downloads the default range. Print remains light and hides the shell and export dialog.
 
 ## Render Docker and Supabase PostgreSQL
+
+### Fictional Davao sample data
+
+All sample supplier names, streets, supply desks and recipient units are fictional. Real Davao geographic labels are used only for local context; no real business, health facility or person is represented. Generic products have no brands. Use `php artisan medcare:seed-sample-data` to preview, then explicitly add `--force` to write. Back up first. Existing item name/SKU collisions are reported and skipped; category and supplier matches are reused read-only. Movements use only newly created items. Safe checklists are printed and logged; unrelated legacy integrity problems are warnings. The application keeps its normal reference format. See [the sample-data instructions](docs/DEPLOYMENT.md#optional-fictional-davao-sample-data) for Render, temporary PowerShell connections, counts and safety limits.
 
 See [the deployment guide](docs/DEPLOYMENT.md) for migration review, Supabase Session pooler setup, Render variables, strong production account seeding, RLS, health checks and troubleshooting. Local XAMPP continues using MariaDB; deployment does not transfer or alter existing local data. Review the two PostgreSQL-only forward migrations before deploying.
 

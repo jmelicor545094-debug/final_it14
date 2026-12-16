@@ -14,6 +14,7 @@ class ActivityLog
     ];
 
     private const ACTION_LABELS = [
+        'davao_sample_seeded_v1' => 'Sample data generated',
         'login' => 'Login', 'logout' => 'Logout', 'excel_export' => 'Excel export',
         'stock_in' => 'Stock in', 'stock_out' => 'Stock out', 'stock_adjustment' => 'Adjustment',
         'stock_reversal' => 'Stock reversal', 'delivery_received' => 'Delivery received',
@@ -48,6 +49,7 @@ class ActivityLog
         $payload = self::clean($payload);
 
         return match ($action) {
+            'davao_sample_seeded_v1' => 'Generated fictional Davao demonstration inventory.',
             'login' => 'Signed in.',
             'logout' => 'Signed out.',
             'password_reset' => 'Reset a password.',
