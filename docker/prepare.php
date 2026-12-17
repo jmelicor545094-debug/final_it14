@@ -35,13 +35,6 @@ try {
         if ($kernel->call($command,$arguments) !== 0) throw new RuntimeException('Deployment command failed.');
         fwrite(STDERR,"Deployment step completed: $command.\n");
     }
-    if (config('deployment.seed_sample_data') === true && !Database\Seeders\MedcareDavaoSampleDataSeeder::seeded()) {
-        $stage = 'optional sample data';
-        if ($kernel->call('medcare:seed-sample-data',['--force'=>true]) !== 0) {
-            throw new RuntimeException('Optional sample data failed.');
-        }
-        fwrite(STDERR,"Fictional sample data ready.\n");
-    }
     fwrite(STDERR,"Database ready; starting the web server.\n");
 } catch (Throwable $error) {
     fwrite(STDERR,'Deployment stopped during '.$stage.' ('.$error::class.'). Check production variables, database reachability, passwords and migration approval in docs/DEPLOYMENT.md.'.PHP_EOL);
